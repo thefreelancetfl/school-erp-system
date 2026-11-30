@@ -790,7 +790,7 @@ export const AdminDashboard: React.FC = () => {
                       Student ID Card Format (आईडी कार्ड ओरिएंटेशन)
                     </label>
                     <select
-                      value={settingsForm.id_card_orientation || 'landscape'}
+                      value={settingsForm.id_card_orientation || 'portrait'}
                       onChange={e => setSettingsForm({ ...settingsForm, id_card_orientation: e.target.value as any })}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white font-bold text-emerald-900 focus:ring-2 focus:ring-purple-500 focus:outline-none"
                     >

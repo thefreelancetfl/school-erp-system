@@ -125,7 +125,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             { value: '1,500+', label: language === 'hi' ? 'नामांकित छात्र' : 'Enrolled Students', icon: Users, color: 'from-blue-500 to-indigo-600' },
             { value: '100%', label: language === 'hi' ? 'बोर्ड परीक्षा परिणाम' : 'Board Examination Pass', icon: Award, color: 'from-amber-500 to-orange-500' },
             { value: '55+', label: language === 'hi' ? 'अनुभवी शिक्षक' : 'Faculty Members', icon: GraduationCap, color: 'from-emerald-500 to-teal-600' },
-            { value: '5 Acres', label: language === 'hi' ? 'स्मार्ट एवं खेल परिसर' : 'Sports & Smart Campus', icon: Trophy, color: 'from-purple-500 to-violet-600' },
+            { value: language === 'hi' ? '5 एकड़' : '5 Acres', label: language === 'hi' ? 'स्मार्ट एवं खेल परिसर' : 'Sports & Smart Campus', icon: Trophy, color: 'from-purple-500 to-violet-600' },
           ].map((stat, i) => (
             <div key={i} className="apple-card p-5 text-center sm:text-left space-y-2">
               <div className={`w-10 h-10 rounded-2xl bg-gradient-to-tr ${stat.color} flex items-center justify-center text-white shadow-sm mx-auto sm:mx-0`}>

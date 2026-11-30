@@ -231,15 +231,15 @@ export const StudentDashboard: React.FC = () => {
 
             {/* Quick Fee Status Pill */}
             <div className="flex items-center gap-2 self-end sm:self-center">
-              {isPaidThisMonth ? (
+              {hasPendingPayment ? (
+                <div className="apple-card px-4 py-2 text-amber-800 text-xs font-bold flex items-center gap-2 shadow-sm border border-amber-200 bg-amber-50/80">
+                  <Clock className="w-4 h-4 text-amber-600" />
+                  <span>{language === 'hi' ? 'सत्यापन प्रक्रियाधीन' : 'Verification Pending'}: ₹{pendingPayment?.amount_paid}</span>
+                </div>
+              ) : isPaidThisMonth ? (
                 <div className="apple-card px-4 py-2 text-emerald-800 text-xs font-bold flex items-center gap-2 shadow-sm">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                   <span>{t('fee_status_paid')}</span>
-                </div>
-              ) : hasPendingPayment ? (
-                <div className="apple-card px-4 py-2 text-amber-800 text-xs font-bold flex items-center gap-2 shadow-sm">
-                  <Clock className="w-4 h-4 text-amber-600" />
-                  <span>{language === 'hi' ? 'सत्यापन प्रक्रियाधीन' : 'Verification Pending'}: ₹{pendingPayment?.amount_paid}</span>
                 </div>
               ) : (
                 <div className="apple-card px-4 py-2 text-rose-800 text-xs font-bold flex items-center gap-2 shadow-sm border border-rose-200 bg-rose-50/80">
@@ -933,7 +933,7 @@ export const StudentDashboard: React.FC = () => {
                   studentClass={studentClass}
                   settings={data.settings}
                   sessionName={data.sessions.find(s => s.id === data.settings.active_session_id)?.name || '2026-2027'}
-                  orientation={data.settings.id_card_orientation || 'landscape'}
+                  orientation={data.settings.id_card_orientation || 'portrait'}
                   showControls={false}
                 />
               )}
