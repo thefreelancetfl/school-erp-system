@@ -19,7 +19,8 @@ import {
   Sparkles,
   Upload,
   Image as ImageIcon,
-  Check
+  Check,
+  ChevronDown
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useAuth } from '../../context/AuthContext';
@@ -41,10 +42,7 @@ export const StudentDashboard: React.FC = () => {
   const studentProfile = currentUser ? data.studentsProfile[currentUser.id] : null;
   const studentClass = studentProfile ? data.classes.find(c => c.id === studentProfile.class_id) : null;
 
-  // Fee state & Advance payment options
-  const [selectedMonthsCount, setSelectedMonthsCount] = useState<number>(1);
-  const [selectedPeriodName, setSelectedPeriodName] = useState<string>('December 2026 (Current Due)');
-
+  // Fee state & Month Dropdown configuration
   const feeStructure = studentClass ? (data.feeStructures.find(f => f.class_id === studentClass.id) || data.feeStructures[0]) : data.feeStructures[0];
   const baseMonthlyFee = feeStructure ? feeStructure.amount : 2450;
 
@@ -53,9 +51,51 @@ export const StudentDashboard: React.FC = () => {
   const currentDay = new Date().getDate();
   const isPastDueDay = currentDay > dueDateDay;
   const lateFeeAmount = isPastDueDay ? (data.settings.late_fee_amount || 50) : 0;
-  
-  const subtotalFee = baseMonthlyFee * selectedMonthsCount;
+
+  // Selected Target Month state (e.g. up to '2026-12', '2027-01', '2027-02', '2027-03')
+  const [targetMonthId, setTargetMonthId] = useState<string>('2026-12');
+
+  const feeScheduleMonths = [
+    { 
+      id: '2026-12', 
+      name: 'December 2026', 
+      labelHindi: 'दिसंबर 2026 (चालू देय माह)', 
+      baseAmount: baseMonthlyFee, 
+      vacationNote: 'सहित मई ग्रीष्मावकाश शुल्क समायोजन',
+      tag: 'CURRENT DUE'
+    },
+    { 
+      id: '2027-01', 
+      name: 'January 2027', 
+      labelHindi: 'जनवरी 2027 (अग्रिम माह)', 
+      baseAmount: baseMonthlyFee, 
+      vacationNote: 'नियमित मासिक ट्यूशन व लैब शुल्क',
+      tag: 'ADVANCE'
+    },
+    { 
+      id: '2027-02', 
+      name: 'February 2027', 
+      labelHindi: 'फरवरी 2027 (अग्रिम माह)', 
+      baseAmount: baseMonthlyFee, 
+      vacationNote: 'सहित जून ग्रीष्मावकाश शुल्क समायोजन',
+      tag: 'ADVANCE'
+    },
+    { 
+      id: '2027-03', 
+      name: 'March 2027', 
+      labelHindi: 'मार्च 2027 (सत्र 2026-27 समाप्ति)', 
+      baseAmount: baseMonthlyFee, 
+      vacationNote: 'वार्षिक परीक्षा एवं अंतिम सत्र शुल्क',
+      tag: 'SESSION END'
+    },
+  ];
+
+  const targetIndex = feeScheduleMonths.findIndex(m => m.id === targetMonthId);
+  const activeFeeMonths = feeScheduleMonths.slice(0, targetIndex >= 0 ? targetIndex + 1 : 1);
+  const selectedMonthsCount = activeFeeMonths.length;
+  const subtotalFee = activeFeeMonths.reduce((sum, m) => sum + m.baseAmount, 0);
   const totalPayableAmount = subtotalFee + lateFeeAmount;
+  const selectedPeriodName = `Fee up to ${feeScheduleMonths[targetIndex]?.name || 'December 2026'}`;
 
   // Payment form state
   const [utrNumber, setUtrNumber] = useState('');
@@ -262,84 +302,114 @@ export const StudentDashboard: React.FC = () => {
                   </p>
                 </div>
 
-                {/* Outstanding / Advance Period Selector */}
-                <div className="space-y-2">
-                  <label className="block text-xs font-bold text-slate-800">
-                    भुगतान अवधि चुनें (Select Fee Period):
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                    {[
-                      { months: 1, label: 'दिसंबर 2026 (चालू माह)', tag: 'Current Due', amount: baseMonthlyFee * 1 },
-                      { months: 3, label: '3 माह (दिसंबर - फरवरी 2027)', tag: 'Quarterly', amount: baseMonthlyFee * 3 },
-                      { months: 4, label: '4 माह (दिसंबर - मार्च सत्र समाप्ति)', tag: 'Full Session', amount: baseMonthlyFee * 4 },
-                      { months: 6, label: '6 माह (अग्रिम छमाही)', tag: 'Half-Yearly', amount: baseMonthlyFee * 6 },
-                    ].map(opt => {
-                      const isSelected = selectedMonthsCount === opt.months;
-                      return (
-                        <div
-                          key={opt.months}
-                          onClick={() => {
-                            setSelectedMonthsCount(opt.months);
-                            setSelectedPeriodName(opt.label);
-                          }}
-                          className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex flex-col justify-between ${
-                            isSelected
-                              ? 'bg-emerald-50/80 border-emerald-500 ring-2 ring-emerald-500/20 shadow-xs'
-                              : 'bg-slate-50/60 border-slate-200 hover:bg-slate-50 hover:border-slate-300'
-                          }`}
-                        >
-                          <div className="flex justify-between items-start">
-                            <span className="font-bold text-slate-900 text-xs">{opt.label}</span>
-                            <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase ${
-                              isSelected ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700'
-                            }`}>
-                              {opt.tag}
-                            </span>
-                          </div>
-                          <div className="mt-2 text-emerald-800 font-extrabold text-sm">
-                            ₹{opt.amount}
-                          </div>
-                        </div>
-                      );
-                    })}
+                {/* Month Dropdown: कब तक की फीस जमा करनी है */}
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-extrabold text-slate-800 mb-1.5 flex items-center justify-between">
+                      <span>फीस कब तक जमा करनी है? (Pay Fee Up To Month):</span>
+                      <span className="text-[11px] text-emerald-800 font-bold bg-emerald-100/80 px-2.5 py-0.5 rounded-full border border-emerald-300">
+                        {selectedMonthsCount} माह सम्मिलित
+                      </span>
+                    </label>
+                    <div className="relative">
+                      <select
+                        value={targetMonthId}
+                        onChange={e => setTargetMonthId(e.target.value)}
+                        className="w-full px-4 py-3 rounded-2xl border-2 border-emerald-600 bg-white text-slate-900 font-extrabold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-sm appearance-none cursor-pointer pr-10"
+                      >
+                        <option value="2026-12">
+                          दिसंबर 2026 तक (चालू देय माह) — ₹{baseMonthlyFee}
+                        </option>
+                        <option value="2027-01">
+                          जनवरी 2027 तक (2 माह: दिसंबर + जनवरी) — ₹{baseMonthlyFee * 2}
+                        </option>
+                        <option value="2027-02">
+                          फरवरी 2027 तक (3 माह: दिसंबर + जनवरी + फरवरी [सहित जून शुल्क]) — ₹{baseMonthlyFee * 3}
+                        </option>
+                        <option value="2027-03">
+                          मार्च 2027 तक (4 माह: सत्र 2026-27 सम्पूर्ण क्लीयरेंस) — ₹{baseMonthlyFee * 4}
+                        </option>
+                      </select>
+                      <ChevronDown className="w-5 h-5 text-emerald-700 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  {/* School Alternate Vacation Fee Policy Note (ग्रीष्मावकाश समायोजन नियम) */}
+                  <div className="p-3.5 bg-emerald-50/80 rounded-2xl border border-emerald-200/80 text-[11px] text-emerald-950 space-y-1.5 leading-snug">
+                    <div className="flex items-center gap-1.5 font-bold text-emerald-950 text-xs">
+                      <Calendar className="w-4 h-4 text-emerald-700 shrink-0" />
+                      <span>स्कूल शुल्क नियम: ग्रीष्मावकाश समायोजन प्रणाली (Standard 9-Installment Model)</span>
+                    </div>
+                    <p className="text-emerald-900/90 text-[11px]">
+                      स्कूलों में कक्षाएं जुलाई से मार्च तक चलती हैं। ग्रीष्मकालीन अवकाश <strong>(अप्रैल, मई, जून)</strong> की फीस नियमानुसार 3 महीनों में अल्टरनेट रूप से सम्मिलित रहती है:
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-0.5 text-[10.5px]">
+                      <div className="bg-white/90 p-2 rounded-xl border border-emerald-200/70 shadow-2xs">
+                        <span className="font-bold text-slate-900 block">• सितंबर किस्त</span>
+                        <span className="text-slate-500">अप्रैल अवकाश शुल्क शामिल</span>
+                      </div>
+                      <div className="bg-white/90 p-2 rounded-xl border border-emerald-200/70 shadow-2xs">
+                        <span className="font-bold text-slate-900 block">• दिसंबर किस्त</span>
+                        <span className="text-slate-500">मई अवकाश शुल्क शामिल</span>
+                      </div>
+                      <div className="bg-white/90 p-2 rounded-xl border border-emerald-200/70 shadow-2xs">
+                        <span className="font-bold text-slate-900 block">• फरवरी किस्त</span>
+                        <span className="text-slate-500">जून अवकाश शुल्क शामिल</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
-                {/* Amount Breakdown Card */}
-                <div className="bg-slate-50/80 p-4 rounded-2xl border border-slate-200/80 space-y-2 text-xs">
-                  <div className="flex justify-between text-slate-600">
-                    <span>मासिक ट्यूशन फीस ({selectedMonthsCount} माह × ₹2,000):</span>
-                    <span className="font-semibold text-slate-900">₹{2000 * selectedMonthsCount}</span>
-                  </div>
-                  <div className="flex justify-between text-slate-600">
-                    <span>कंप्यूटर व साइंस लैब शुल्क ({selectedMonthsCount} माह × ₹300):</span>
-                    <span className="font-semibold text-slate-900">₹{300 * selectedMonthsCount}</span>
-                  </div>
-                  <div className="flex justify-between text-slate-600">
-                    <span>खेलकूद व सांस्कृतिक गतिविधियां ({selectedMonthsCount} माह × ₹150):</span>
-                    <span className="font-semibold text-slate-900">₹{150 * selectedMonthsCount}</span>
-                  </div>
+                {/* Active Fee Months Breakdown Table */}
+                <div className="space-y-2">
+                  <span className="block text-xs font-bold text-slate-800">
+                    चयनित महीनों का विवरण (Included Months Summary):
+                  </span>
+                  <div className="rounded-2xl border border-slate-200/80 overflow-hidden divide-y divide-slate-100 bg-slate-50/50 text-xs">
+                    {activeFeeMonths.map((m, idx) => (
+                      <div key={m.id} className="p-3 flex justify-between items-center bg-white/70">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px] flex items-center justify-center">
+                              {idx + 1}
+                            </span>
+                            <span className="font-bold text-slate-900 text-xs">{m.labelHindi}</span>
+                            <span className="px-2 py-0.2 rounded-full text-[9px] font-extrabold bg-slate-100 text-slate-600 border border-slate-200">
+                              {m.tag}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-slate-500 mt-0.5 ml-7">
+                            {m.vacationNote}
+                          </p>
+                        </div>
+                        <span className="font-extrabold text-slate-900 text-sm">₹{m.baseAmount}</span>
+                      </div>
+                    ))}
 
-                  <div className="flex justify-between text-slate-600 pt-1 border-t border-slate-200/60">
-                    <span>फीस उप-योग ({selectedMonthsCount} माह):</span>
-                    <span className="font-bold text-slate-900">₹{subtotalFee}</span>
-                  </div>
+                    {/* Breakdown Summary footer */}
+                    <div className="p-3.5 bg-slate-50 space-y-1.5 text-xs">
+                      <div className="flex justify-between text-slate-600">
+                        <span>कुल मासिक फीस ({selectedMonthsCount} माह × ₹{baseMonthlyFee}):</span>
+                        <span className="font-bold text-slate-900">₹{subtotalFee}</span>
+                      </div>
 
-                  {lateFeeAmount > 0 ? (
-                    <div className="flex justify-between text-rose-600 font-semibold">
-                      <span>विलंब शुल्क / Late Fine ({dueDateDay} तारीख के बाद भुगतान):</span>
-                      <span>+₹{lateFeeAmount}</span>
+                      {lateFeeAmount > 0 ? (
+                        <div className="flex justify-between text-rose-600 font-semibold">
+                          <span>विलंब शुल्क / Late Fine ({dueDateDay} तारीख के बाद भुगतान):</span>
+                          <span>+₹{lateFeeAmount}</span>
+                        </div>
+                      ) : (
+                        <div className="flex justify-between text-emerald-700 text-[11px] font-medium">
+                          <span>विलंब शुल्क: ₹0 (समय पर भुगतान)</span>
+                          <span className="font-bold text-emerald-800">लागू नहीं</span>
+                        </div>
+                      )}
+
+                      <div className="pt-2 border-t border-slate-200 flex justify-between text-sm font-black text-slate-900">
+                        <span>कुल देय राशि (Total Payable):</span>
+                        <span className="text-emerald-800 text-base">₹{totalPayableAmount}</span>
+                      </div>
                     </div>
-                  ) : (
-                    <div className="flex justify-between text-emerald-700 text-[11px] font-medium">
-                      <span>विलंब शुल्क: ₹0 (समय पर भुगतान)</span>
-                      <span className="font-bold">छूट</span>
-                    </div>
-                  )}
-
-                  <div className="pt-2.5 border-t border-slate-200 flex justify-between text-sm font-extrabold text-slate-900">
-                    <span>कुल देय राशि (Total Payable):</span>
-                    <span className="text-emerald-800 text-base">₹{totalPayableAmount}</span>
                   </div>
                 </div>
 
