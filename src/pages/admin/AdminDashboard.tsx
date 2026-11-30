@@ -1,0 +1,1615 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  Building, 
+  Users, 
+  GraduationCap, 
+  Calendar, 
+  CreditCard, 
+  CheckCircle2, 
+  XCircle, 
+  Clock, 
+  MapPin, 
+  ShieldCheck, 
+  FileText, 
+  Bell, 
+  Printer, 
+  Send, 
+  Plus, 
+  AlertTriangle, 
+  DollarSign, 
+  UserCheck, 
+  Sparkles,
+  ExternalLink,
+  ChevronRight,
+  Eye,
+  RefreshCw,
+  Search
+} from 'lucide-react';
+import { db } from '../../services/db';
+import { 
+  SchoolSettings, 
+  Session, 
+  User, 
+  TeacherProfile, 
+  SchoolClass, 
+  StudentProfile, 
+  FeePayment, 
+  TeacherAttendance, 
+  StudentAttendance,
+  FeeStructure,
+  HomeworkNotice
+} from '../../types';
+import { getCurrentCoordinates, calculateDistanceMeters } from '../../utils/geo';
+import { sendFeeReminder, sendReceiptWhatsApp, openWhatsApp } from '../../utils/whatsapp';
+import { calculateTeacherSalary } from '../../utils/salary';
+
+export const AdminDashboard: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<'overview' | 'settings' | 'sessions' | 'teachers' | 'students' | 'classes' | 'fees' | 'payroll' | 'idcards' | 'notices'>('overview');
+  
+  // Local reactive copy of db state
+  const [data, setData] = useState(db.getState());
+  const refresh = () => setData({ ...db.getState() });
+
+  // Settings form
+  const [settingsForm, setSettingsForm] = useState<SchoolSettings>(data.settings);
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState(false);
+
+  // New session modal
+  const [showNewSessionModal, setShowNewSessionModal] = useState(false);
+  const [newSessionName, setNewSessionName] = useState('2027-2028');
+
+  // Promotion Wizard state
+  const [promoTargetSession, setPromoTargetSession] = useState('session_2027_2028');
+  const [promotions, setPromotions] = useState<Record<string, { targetClassId: string; status: 'PROMOTED' | 'RETAINED' | 'ALUMNI' }>>({});
+
+  // Class filter for students / fees / id cards
+  const [selectedClassFilter, setSelectedClassFilter] = useState<string>('all');
+  const [searchTerm, setSearchTerm] = useState('');
+
+  // New Teacher modal
+  const [showNewTeacherModal, setShowNewTeacherModal] = useState(false);
+  const [newTeacherForm, setNewTeacherForm] = useState({
+    username: '',
+    password_hash: 'teacher123',
+    full_name: '',
+    phone: '',
+    email: '',
+    designation: 'TGT Subject Teacher',
+    base_salary: 28000,
+    paid_leaves_per_month: 2,
+    shift_start_time: '08:30'
+  });
+
+  // New Student modal
+  const [showNewStudentModal, setShowNewStudentModal] = useState(false);
+  const [newStudentForm, setNewStudentForm] = useState({
+    username: '',
+    password_hash: 'student123',
+    full_name: '',
+    phone: '',
+    parent_phone: '',
+    email: '',
+    class_id: 'cls_10a',
+    roll_no: 10,
+    admission_no: 'SVM-2026-099',
+    father_name: '',
+    mother_name: '',
+    dob: '2010-01-01',
+    blood_group: 'B+',
+    address: 'New Delhi'
+  });
+
+  // Notice form
+  const [noticeForm, setNoticeForm] = useState({
+    title: '',
+    description: '',
+    type: 'NOTICE' as 'NOTICE' | 'HOMEWORK'
+  });
+
+  // Screenshot modal preview
+  const [previewScreenshotUrl, setPreviewScreenshotUrl] = useState<string | null>(null);
+
+  // Rejection remark modal
+  const [rejectingPaymentId, setRejectingPaymentId] = useState<string | null>(null);
+  const [rejectRemark, setRejectRemark] = useState('Payment screenshot unclear or UTR not matched in bank statement.');
+
+  // Initialize promotions dictionary
+  useEffect(() => {
+    const initialPromos: Record<string, { targetClassId: string; status: 'PROMOTED' | 'RETAINED' | 'ALUMNI' }> = {};
+    const students = data.users.filter(u => u.role === 'STUDENT');
+    students.forEach(s => {
+      const profile = data.studentsProfile[s.id];
+      if (profile) {
+        // default promote to next or alumni
+        const currentClass = data.classes.find(c => c.id === profile.class_id);
+        let nextClassId = profile.class_id;
+        let defaultStatus: 'PROMOTED' | 'RETAINED' | 'ALUMNI' = 'PROMOTED';
+
+        if (currentClass?.name.includes('10')) {
+          defaultStatus = 'ALUMNI';
+        } else if (currentClass?.name.includes('9')) {
+          const tenClass = data.classes.find(c => c.name.includes('10'));
+          nextClassId = tenClass ? tenClass.id : profile.class_id;
+        }
+
+        initialPromos[s.id] = {
+          targetClassId: nextClassId,
+          status: defaultStatus
+        };
+      }
+    });
+    setPromotions(initialPromos);
+  }, [data.users, data.classes]);
+
+  // GPS Geofence coordinates fetcher
+  const handleFetchCurrentGps = async () => {
+    setGpsLoading(true);
+    try {
+      const coords = await getCurrentCoordinates();
+      setSettingsForm(prev => ({
+        ...prev,
+        latitude: Number(coords.latitude.toFixed(6)),
+        longitude: Number(coords.longitude.toFixed(6))
+      }));
+      alert(`सफलतापूर्वक GPS स्थान प्राप्त हुआ!\nLatitude: ${coords.latitude}\nLongitude: ${coords.longitude}`);
+    } catch (err: any) {
+      alert(`GPS प्राप्त करने में त्रुटि: ${err.message || 'स्थान अनुमति प्रदान करें'}`);
+    } finally {
+      setGpsLoading(false);
+    }
+  };
+
+  const handleSaveSettings = (e: React.FormEvent) => {
+    e.preventDefault();
+    db.updateSettings(settingsForm);
+    refresh();
+    setSaveSuccess(true);
+    setTimeout(() => setSaveSuccess(false), 3000);
+  };
+
+  // Fee Approval & WhatsApp trigger
+  const handleApproveFee = (paymentId: string) => {
+    const payment = data.feePayments.find(p => p.id === paymentId);
+    if (!payment) return;
+
+    const receiptNo = `REC-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const updated = db.verifyFeePayment(paymentId, 'APPROVED', 'Verified by Super Admin with Bank Statement', receiptNo);
+    refresh();
+
+    // Ask to send WhatsApp receipt
+    const student = data.users.find(u => u.id === payment.student_id);
+    const profile = data.studentsProfile[payment.student_id];
+    if (student && profile && profile.parent_phone) {
+      if (window.confirm(`शुल्क स्वीकृत! रसीद संख्या: ${receiptNo}\nक्या आप अभिभावक (+91 ${profile.parent_phone}) को व्हाट्सएप्प पर रसीद भेजना चाहते हैं?`)) {
+        sendReceiptWhatsApp(student.full_name, receiptNo, payment.amount_paid, profile.parent_phone, data.settings.name);
+      }
+    }
+  };
+
+  const handleConfirmRejectFee = () => {
+    if (!rejectingPaymentId) return;
+    db.verifyFeePayment(rejectingPaymentId, 'REJECTED', rejectRemark);
+    setRejectingPaymentId(null);
+    refresh();
+  };
+
+  // Promotion Execute
+  const handleExecutePromotion = () => {
+    const promoList = Object.entries(promotions).map(([studentUserId, val]) => ({
+      studentUserId,
+      targetClassId: val.targetClassId,
+      status: val.status
+    }));
+
+    if (window.confirm(`क्या आप ${promoList.length} छात्रों को नए सत्र ${promoTargetSession} में प्रमोट / रोलओवर करना चाहते हैं?`)) {
+      db.promoteStudents(promoTargetSession, promoList);
+      refresh();
+      alert('छात्र सफलतापूर्वक प्रमोट / रोलओवर कर दिए गए हैं!');
+    }
+  };
+
+  // Add Teacher
+  const handleCreateTeacher = (e: React.FormEvent) => {
+    e.preventDefault();
+    const id = `usr_t_${Date.now()}`;
+    const newUser: User = {
+      id,
+      username: newTeacherForm.username || `teacher_${Date.now()}`,
+      password_hash: newTeacherForm.password_hash,
+      role: 'TEACHER',
+      full_name: newTeacherForm.full_name,
+      phone: newTeacherForm.phone,
+      email: newTeacherForm.email,
+      photo_url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=200&auto=format&fit=crop&q=80',
+      is_active: 1
+    };
+    db.addUser(newUser);
+    db.updateTeacherProfile(id, {
+      user_id: id,
+      designation: newTeacherForm.designation,
+      base_salary: Number(newTeacherForm.base_salary),
+      paid_leaves_per_month: Number(newTeacherForm.paid_leaves_per_month),
+      shift_start_time: newTeacherForm.shift_start_time,
+      permissions_json: {
+        can_mark_attendance: true,
+        can_enter_marks: true,
+        can_collect_fees: true,
+        can_post_homework: true
+      }
+    });
+    setShowNewTeacherModal(false);
+    refresh();
+  };
+
+  // Add Student
+  const handleCreateStudent = (e: React.FormEvent) => {
+    e.preventDefault();
+    const id = `usr_s_${Date.now()}`;
+    const newUser: User = {
+      id,
+      username: newStudentForm.username || `student_${Date.now()}`,
+      password_hash: newStudentForm.password_hash,
+      role: 'STUDENT',
+      full_name: newStudentForm.full_name,
+      phone: newStudentForm.phone,
+      email: newStudentForm.email,
+      photo_url: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=200&auto=format&fit=crop&q=80',
+      is_active: 1
+    };
+    db.addUser(newUser);
+    db.updateStudentProfile(id, {
+      user_id: id,
+      admission_no: newStudentForm.admission_no,
+      roll_no: Number(newStudentForm.roll_no),
+      class_id: newStudentForm.class_id,
+      session_id: data.settings.active_session_id,
+      father_name: newStudentForm.father_name,
+      mother_name: newStudentForm.mother_name,
+      dob: newStudentForm.dob,
+      blood_group: newStudentForm.blood_group,
+      address: newStudentForm.address,
+      parent_phone: newStudentForm.parent_phone
+    });
+    setShowNewStudentModal(false);
+    refresh();
+  };
+
+  // Add Notice
+  const handleCreateNotice = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!noticeForm.title || !noticeForm.description) return;
+
+    db.addHomeworkNotice({
+      id: `notice_${Date.now()}`,
+      type: noticeForm.type,
+      title: noticeForm.title,
+      description: noticeForm.description,
+      created_by: 'usr_admin',
+      created_at: new Date().toISOString().replace('T', ' ').substring(0, 16)
+    });
+    setNoticeForm({ title: '', description: '', type: 'NOTICE' });
+    refresh();
+    alert('सूचना सफलतापूर्वक प्रकाशित कर दी गई!');
+  };
+
+  const pendingPayments = data.feePayments.filter(p => p.status === 'PENDING');
+  const approvedPayments = data.feePayments.filter(p => p.status === 'APPROVED');
+  const teachers = data.users.filter(u => u.role === 'TEACHER');
+  const students = data.users.filter(u => u.role === 'STUDENT');
+
+  return (
+    <div className="relative min-h-screen bg-[#F8FAFC] pb-20 overflow-hidden">
+      {/* Apple Keynote Ambient Flares */}
+      <div className="apple-flare-blue -top-24 left-1/4 w-[500px] h-[500px] opacity-40" />
+      <div className="apple-flare-purple top-60 right-1/4 w-[450px] h-[450px] opacity-35" />
+
+      {/* Top Header - macOS Sequoia Glass Style */}
+      <div className="bg-white/80 backdrop-blur-2xl border-b border-slate-200/70 sticky top-12 z-30 shadow-[0_4px_20px_rgba(0,0,0,0.03)] no-print">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center py-4 gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-purple-600 via-indigo-600 to-blue-600 text-white flex items-center justify-center font-bold shadow-[0_4px_14px_rgba(147,51,234,0.35)]">
+                <Building className="w-6 h-6" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h1 className="text-base sm:text-lg font-black text-slate-900 leading-tight">
+                    Super Admin Master Control
+                  </h1>
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-50 text-purple-700 border border-purple-200/60">
+                    Cloudflare D1
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 font-medium">
+                  {data.settings.name} • {data.settings.affiliation_no}
+                </p>
+              </div>
+            </div>
+
+            {/* Session Selector & Status */}
+            <div className="flex items-center gap-2 self-end sm:self-center">
+              <span className="text-xs text-slate-500 font-medium">Session:</span>
+              <select
+                value={data.settings.active_session_id}
+                onChange={e => {
+                  db.setActiveSession(e.target.value);
+                  refresh();
+                }}
+                className="bg-white/90 border border-slate-200/80 text-slate-800 text-xs rounded-xl px-3 py-1.5 font-bold focus:ring-2 focus:ring-purple-500 focus:outline-none shadow-sm"
+              >
+                {data.sessions.map(s => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} {s.is_active ? '★ (Active)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Navigation Tabs - macOS Segmented Style */}
+          <div className="flex overflow-x-auto no-scrollbar gap-1.5 border-t border-slate-100 py-2 text-xs font-semibold scroll-smooth">
+            {[
+              { id: 'overview', label: 'Overview', icon: Sparkles },
+              { id: 'settings', label: 'Settings & GPS', icon: MapPin },
+              { id: 'sessions', label: 'Sessions', icon: Calendar },
+              { id: 'teachers', label: 'Faculty', icon: Users },
+              { id: 'students', label: 'Students', icon: GraduationCap },
+              { id: 'classes', label: 'Classes', icon: Building },
+              { id: 'fees', label: 'UPI Fees', icon: CreditCard, badge: pendingPayments.length },
+              { id: 'payroll', label: 'Payroll', icon: DollarSign },
+              { id: 'idcards', label: 'ID Cards', icon: Printer },
+              { id: 'notices', label: 'Notices', icon: Bell },
+            ].map(tab => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id as any)}
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full whitespace-nowrap transition-all duration-200 ${
+                  activeTab === tab.id
+                    ? 'bg-slate-900 text-white shadow-sm font-bold'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                }`}
+              >
+                <tab.icon className="w-3.5 h-3.5" />
+                <span>{tab.label}</span>
+                {tab.badge !== undefined && tab.badge > 0 && (
+                  <span className="px-1.5 py-0.2 bg-rose-500 text-white rounded-full text-[10px] font-bold">
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Main Tab Views Container */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+
+        {/* 1. OVERVIEW STATS TAB */}
+        {activeTab === 'overview' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <p className="text-xs text-slate-500 font-semibold">Total Students</p>
+                    <h3 className="text-2xl font-bold text-slate-900 mt-1">{students.length}</h3>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600">
+                    <GraduationCap className="w-5 h-5" />
+                  </div>
+                </div>
+                <div className="text-[11px] text-emerald-600 font-semibold mt-2">Active Session: {data.settings.active_session_id}</div>
+              </div>
+
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <p className="text-xs text-slate-500 font-semibold">Total Faculty</p>
+                    <h3 className="text-2xl font-bold text-slate-900 mt-1">{teachers.length}</h3>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600">
+                    <Users className="w-5 h-5" />
+                  </div>
+                </div>
+                <div className="text-[11px] text-slate-500 mt-2">GPS Geofenced: {data.settings.geofence_radius_m}m</div>
+              </div>
+
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <p className="text-xs text-slate-500 font-semibold">Pending Fee Approvals</p>
+                    <h3 className="text-2xl font-bold text-amber-600 mt-1">{pendingPayments.length}</h3>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600">
+                    <CreditCard className="w-5 h-5" />
+                  </div>
+                </div>
+                <div className="text-[11px] text-amber-700 font-semibold mt-2">Requires Admin Verification</div>
+              </div>
+
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <p className="text-xs text-slate-500 font-semibold">Cloud Database Status</p>
+                    <h3 className="text-base font-bold text-emerald-700 mt-1">Cloudflare D1</h3>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-purple-50 text-purple-600">
+                    <ShieldCheck className="w-5 h-5" />
+                  </div>
+                </div>
+                <div className="text-[11px] text-slate-500 mt-2">₹0 Zero Cost Infrastructure</div>
+              </div>
+            </div>
+
+            {/* Quick Actions & Pending Queue Preview */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+                <div className="flex justify-between items-center">
+                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <CreditCard className="w-4 h-4 text-purple-600" />
+                    <span>Pending UPI Payments Queue ({pendingPayments.length})</span>
+                  </h3>
+                  <button
+                    onClick={() => setActiveTab('fees')}
+                    className="text-xs text-purple-700 font-semibold hover:underline"
+                  >
+                    View All Fees →
+                  </button>
+                </div>
+
+                {pendingPayments.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-slate-400">
+                    कोई भी शुल्क सत्यापन लंबित नहीं है। सभी सत्यापित हैं।
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {pendingPayments.map(p => {
+                      const student = data.users.find(u => u.id === p.student_id);
+                      const profile = data.studentsProfile[p.student_id];
+                      return (
+                        <div key={p.id} className="py-3 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 text-xs">
+                          <div>
+                            <span className="font-bold text-slate-900">{student?.full_name}</span>
+                            <span className="text-slate-500 ml-2">Adm: {profile?.admission_no}</span>
+                            <div className="text-slate-500 mt-0.5">
+                              UTR: <span className="font-mono font-semibold text-slate-700">{p.utr_number}</span> • Amount: <span className="font-bold text-emerald-700">₹{p.amount_paid}</span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {p.screenshot_url && (
+                              <button
+                                onClick={() => setPreviewScreenshotUrl(p.screenshot_url || null)}
+                                className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs flex items-center gap-1 font-semibold"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>Screenshot</span>
+                              </button>
+                            )}
+                            <button
+                              onClick={() => handleApproveFee(p.id)}
+                              className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs shadow-sm"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              onClick={() => setRejectingPaymentId(p.id)}
+                              className="px-2.5 py-1 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-lg font-bold text-xs"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Quick Jump Panels */}
+              <div className="lg:col-span-4 space-y-4">
+                <div className="bg-gradient-to-br from-purple-800 to-indigo-900 text-white p-6 rounded-2xl shadow-md space-y-3">
+                  <div className="flex items-center gap-2 text-xs font-bold text-purple-200 uppercase tracking-wider">
+                    <Calendar className="w-4 h-4" />
+                    <span>Academic Year Transition</span>
+                  </div>
+                  <h4 className="text-lg font-bold">New Session Promotion Wizard</h4>
+                  <p className="text-xs text-purple-200 leading-relaxed">
+                    Promote all passed students to the next class or archive Class 10/12 alumni with one click.
+                  </p>
+                  <button
+                    onClick={() => setActiveTab('sessions')}
+                    className="w-full py-2.5 bg-white text-purple-900 font-bold rounded-xl text-xs hover:bg-purple-50 transition-colors shadow"
+                  >
+                    Open Promotion Wizard →
+                  </button>
+                </div>
+
+                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                  <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                    <Printer className="w-4 h-4 text-emerald-600" />
+                    <span>Batch Printable ID Cards</span>
+                  </h4>
+                  <p className="text-xs text-slate-500">
+                    Generate CR80 standard printable student identity cards (8 per A4 sheet) for any class.
+                  </p>
+                  <button
+                    onClick={() => setActiveTab('idcards')}
+                    className="w-full py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold rounded-xl text-xs transition-colors"
+                  >
+                    Generate Batch ID Cards
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 2. SCHOOL SETTINGS & GPS TAB */}
+        {activeTab === 'settings' && (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6">
+            <div className="border-b border-slate-100 pb-4 flex justify-between items-center">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">
+                  School Profile, UPI ID & GPS Geofence Settings
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Configure school name, CBSE affiliation, UPI ID for fee collection, and GPS geofence radius.
+                </p>
+              </div>
+              {saveSuccess && (
+                <div className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5 animate-in fade-in">
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>सेटिंग्स सुरक्षित कर दी गई हैं!</span>
+                </div>
+              )}
+            </div>
+
+            <form onSubmit={handleSaveSettings} className="space-y-6 text-xs">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">School Official Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={settingsForm.name}
+                    onChange={e => setSettingsForm({ ...settingsForm, name: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Affiliation / Board Details</label>
+                  <input
+                    type="text"
+                    required
+                    value={settingsForm.affiliation_no}
+                    onChange={e => setSettingsForm({ ...settingsForm, affiliation_no: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Complete Campus Address</label>
+                <input
+                  type="text"
+                  required
+                  value={settingsForm.address}
+                  onChange={e => setSettingsForm({ ...settingsForm, address: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Office Phone</label>
+                  <input
+                    type="text"
+                    value={settingsForm.phone}
+                    onChange={e => setSettingsForm({ ...settingsForm, phone: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">School WhatsApp Number</label>
+                  <input
+                    type="text"
+                    value={settingsForm.whatsapp_number}
+                    onChange={e => setSettingsForm({ ...settingsForm, whatsapp_number: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Official Email</label>
+                  <input
+                    type="email"
+                    value={settingsForm.email}
+                    onChange={e => setSettingsForm({ ...settingsForm, email: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* UPI and Late Fees Section */}
+              <div className="p-5 bg-slate-50 rounded-2xl border border-slate-200 space-y-4">
+                <h4 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                  <CreditCard className="w-4 h-4 text-emerald-600" />
+                  <span>Native Direct Bank UPI Fee Collection (Zero Gateway Fees)</span>
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">School UPI ID / VPA *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. schoolfees@okaxis"
+                      value={settingsForm.upi_id}
+                      onChange={e => setSettingsForm({ ...settingsForm, upi_id: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono font-semibold bg-white focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                    />
+                    <p className="text-[10px] text-slate-500 mt-1">Parents pay directly to this UPI ID.</p>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Auto Late Fee Fine (₹)</label>
+                    <input
+                      type="number"
+                      value={settingsForm.late_fee_amount}
+                      onChange={e => setSettingsForm({ ...settingsForm, late_fee_amount: Number(e.target.value) })}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                    />
+                    <p className="text-[10px] text-slate-500 mt-1">Applied after due date.</p>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Late Fine Due Day of Month</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={31}
+                      value={settingsForm.late_fee_due_day}
+                      onChange={e => setSettingsForm({ ...settingsForm, late_fee_due_day: Number(e.target.value) })}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                    />
+                    <p className="text-[10px] text-slate-500 mt-1">e.g. 10th of every month.</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* GPS Geofencing Section */}
+              <div className="p-5 bg-purple-50/60 rounded-2xl border border-purple-200 space-y-4">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                  <div>
+                    <h4 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                      <MapPin className="w-4 h-4 text-purple-700" />
+                      <span>GPS Geofencing Attendance Setup (MonuMobile Spec)</span>
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      Teachers cannot punch in/out unless their phone GPS is inside this radius.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleFetchCurrentGps}
+                    disabled={gpsLoading}
+                    className="px-4 py-2 bg-purple-700 hover:bg-purple-800 text-white rounded-xl font-bold text-xs flex items-center gap-2 shadow-sm transition-all"
+                  >
+                    <MapPin className="w-4 h-4" />
+                    <span>{gpsLoading ? 'Fetching GPS...' : '📍 Get Current GPS Location'}</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">School Latitude</label>
+                    <input
+                      type="number"
+                      step="any"
+                      required
+                      value={settingsForm.latitude}
+                      onChange={e => setSettingsForm({ ...settingsForm, latitude: Number(e.target.value) })}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">School Longitude</label>
+                    <input
+                      type="number"
+                      step="any"
+                      required
+                      value={settingsForm.longitude}
+                      onChange={e => setSettingsForm({ ...settingsForm, longitude: Number(e.target.value) })}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Allowed Radius (Meters)</label>
+                    <input
+                      type="number"
+                      min={10}
+                      max={1000}
+                      required
+                      value={settingsForm.geofence_radius_m}
+                      onChange={e => setSettingsForm({ ...settingsForm, geofence_radius_m: Number(e.target.value) })}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-purple-700 bg-white"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-2">
+                <button
+                  type="submit"
+                  className="px-6 py-3 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-xl shadow-md text-sm transition-all"
+                >
+                  Save Settings Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* 3. SESSIONS & PROMOTION WIZARD (MODULE G) */}
+        {activeTab === 'sessions' && (
+          <div className="space-y-6">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+              <div className="flex justify-between items-center">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Academic Sessions</h3>
+                  <p className="text-xs text-slate-500">Manage academic years and activate the current active year.</p>
+                </div>
+                <button
+                  onClick={() => setShowNewSessionModal(true)}
+                  className="px-3.5 py-2 bg-purple-700 hover:bg-purple-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Create New Academic Session</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                {data.sessions.map(s => (
+                  <div key={s.id} className={`p-4 rounded-xl border ${s.is_active ? 'border-purple-500 bg-purple-50/40' : 'border-slate-200 bg-white'} space-y-2`}>
+                    <div className="flex justify-between items-center">
+                      <span className="text-sm font-bold text-slate-900">{s.name}</span>
+                      {s.is_active ? (
+                        <span className="px-2.5 py-0.5 bg-purple-700 text-white rounded-full text-[10px] font-bold">
+                          ACTIVE SESSION
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            db.setActiveSession(s.id);
+                            refresh();
+                          }}
+                          className="px-2.5 py-0.5 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-lg text-[11px] font-semibold"
+                        >
+                          Set as Active
+                        </button>
+                      )}
+                    </div>
+                    <div className="text-slate-500 text-[11px]">
+                      {s.start_date} to {s.end_date}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Promotion Wizard Card */}
+            <div className="bg-white rounded-2xl border border-purple-200 shadow-md p-6 sm:p-8 space-y-6">
+              <div className="border-b border-purple-100 pb-4">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-purple-700">
+                  <Sparkles className="w-4 h-4" />
+                  <span>Module G: Year-End Academic Session Rollover</span>
+                </div>
+                <h3 className="text-xl font-extrabold text-slate-900 mt-1">
+                  Student Promotion & Session Transition Wizard
+                </h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  Promote students to the next class for the upcoming academic year. Previous session marks and receipts remain permanently archived.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4 bg-slate-50 p-4 rounded-xl text-xs">
+                <div>
+                  <span className="font-semibold text-slate-700 mr-2">Target Session for Rollover:</span>
+                  <input
+                    type="text"
+                    value={promoTargetSession}
+                    onChange={e => setPromoTargetSession(e.target.value)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 font-bold text-slate-800 bg-white"
+                  />
+                </div>
+                <div className="text-slate-500">
+                  All active students in <strong>{data.settings.active_session_id}</strong> will be transitioned.
+                </div>
+              </div>
+
+              {/* Promotion Table */}
+              <div className="overflow-x-auto text-xs">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-100/80 text-slate-700 border-b border-slate-200">
+                      <th className="py-2.5 px-3 font-semibold">Adm No</th>
+                      <th className="py-2.5 px-3 font-semibold">Student Name</th>
+                      <th className="py-2.5 px-3 font-semibold">Current Class</th>
+                      <th className="py-2.5 px-3 font-semibold">Promotion Action</th>
+                      <th className="py-2.5 px-3 font-semibold">Target Class</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-slate-700">
+                    {students.map(s => {
+                      const profile = data.studentsProfile[s.id];
+                      const currentClass = data.classes.find(c => c.id === profile?.class_id);
+                      const currentPromo = promotions[s.id] || { targetClassId: profile?.class_id || '', status: 'PROMOTED' };
+
+                      return (
+                        <tr key={s.id} className="hover:bg-slate-50">
+                          <td className="py-2.5 px-3 font-mono font-semibold">{profile?.admission_no}</td>
+                          <td className="py-2.5 px-3 font-bold text-slate-900">{s.full_name}</td>
+                          <td className="py-2.5 px-3">
+                            <span className="px-2 py-0.5 rounded bg-slate-200 font-semibold">{currentClass?.name}-{currentClass?.section}</span>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <select
+                              value={currentPromo.status}
+                              onChange={e => {
+                                setPromotions({
+                                  ...promotions,
+                                  [s.id]: {
+                                    ...currentPromo,
+                                    status: e.target.value as any
+                                  }
+                                });
+                              }}
+                              className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-semibold"
+                            >
+                              <option value="PROMOTED">Promote to Next Class</option>
+                              <option value="RETAINED">Retain in Same Class (Fail/Repeat)</option>
+                              <option value="ALUMNI">Mark as Alumni / Passed Out</option>
+                            </select>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            {currentPromo.status === 'ALUMNI' ? (
+                              <span className="text-slate-400 italic">Graduated</span>
+                            ) : (
+                              <select
+                                value={currentPromo.targetClassId}
+                                onChange={e => {
+                                  setPromotions({
+                                    ...promotions,
+                                    [s.id]: {
+                                      ...currentPromo,
+                                      targetClassId: e.target.value
+                                    }
+                                  });
+                                }}
+                                className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white"
+                              >
+                                {data.classes.map(c => (
+                                  <option key={c.id} value={c.id}>{c.name} - {c.section}</option>
+                                ))}
+                              </select>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex justify-end pt-3">
+                <button
+                  type="button"
+                  onClick={handleExecutePromotion}
+                  className="px-6 py-3 bg-gradient-to-r from-purple-700 to-indigo-700 hover:from-purple-600 hover:to-indigo-600 text-white font-bold rounded-xl shadow-lg shadow-purple-800/30 text-xs flex items-center gap-2"
+                >
+                  <Sparkles className="w-4 h-4 text-amber-300" />
+                  <span>Execute Session Rollover & Promote Students</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 4. TEACHERS & RIGHTS MANAGEMENT */}
+        {activeTab === 'teachers' && (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
+            <div className="flex justify-between items-center">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Faculty & Teachers Directory</h3>
+                <p className="text-xs text-slate-500">Configure base salary, shift times, and granular permissions.</p>
+              </div>
+              <button
+                onClick={() => setShowNewTeacherModal(true)}
+                className="px-3.5 py-2 bg-purple-700 hover:bg-purple-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add New Teacher</span>
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              {teachers.map(t => {
+                const profile = data.teachersProfile[t.id];
+                return (
+                  <div key={t.id} className="p-5 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-4 text-xs">
+                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={t.photo_url}
+                          alt={t.full_name}
+                          className="w-12 h-12 rounded-xl object-cover border border-slate-300"
+                        />
+                        <div>
+                          <h4 className="text-sm font-bold text-slate-900">{t.full_name}</h4>
+                          <p className="text-slate-500">{profile?.designation}</p>
+                          <p className="text-slate-400 text-[11px]">Username: {t.username} • Phone: {t.phone}</p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-4 text-slate-700 bg-white px-4 py-2 rounded-xl border border-slate-200">
+                        <div>
+                          <span className="text-slate-400 block text-[10px]">Monthly Base Salary:</span>
+                          <span className="font-bold text-emerald-700 text-sm">₹{profile?.base_salary?.toLocaleString('en-IN')}</span>
+                        </div>
+                        <div className="border-l border-slate-200 pl-4">
+                          <span className="text-slate-400 block text-[10px]">Shift Start:</span>
+                          <span className="font-semibold text-slate-800">{profile?.shift_start_time} AM</span>
+                        </div>
+                        <div className="border-l border-slate-200 pl-4">
+                          <span className="text-slate-400 block text-[10px]">Paid Leaves / Mo:</span>
+                          <span className="font-semibold text-slate-800">{profile?.paid_leaves_per_month}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Permissions Toggles */}
+                    <div className="pt-3 border-t border-slate-200/80">
+                      <span className="font-bold text-slate-700 block mb-2">Teacher Rights & Permissions:</span>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        {[
+                          { key: 'can_mark_attendance', label: 'Mark Student Attendance' },
+                          { key: 'can_enter_marks', label: 'Enter Exam Marks' },
+                          { key: 'can_collect_fees', label: 'Submit Offline Fees' },
+                          { key: 'can_post_homework', label: 'Post Homework & Notices' }
+                        ].map(perm => {
+                          const currentVal = profile?.permissions_json?.[perm.key as keyof typeof profile.permissions_json] ?? true;
+                          return (
+                            <label key={perm.key} className="flex items-center gap-2 cursor-pointer bg-white p-2.5 rounded-xl border border-slate-200 hover:border-purple-300">
+                              <input
+                                type="checkbox"
+                                checked={currentVal}
+                                onChange={e => {
+                                  const updated = {
+                                    ...profile.permissions_json,
+                                    [perm.key]: e.target.checked
+                                  };
+                                  db.updateTeacherProfile(t.id, { permissions_json: updated });
+                                  refresh();
+                                }}
+                                className="w-4 h-4 text-purple-600 rounded focus:ring-purple-500"
+                              />
+                              <span className="text-[11px] font-medium text-slate-800">{perm.label}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* 5. STUDENTS DIRECTORY */}
+        {activeTab === 'students' && (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Students Directory</h3>
+                <p className="text-xs text-slate-500">View and manage enrolled student profiles.</p>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <select
+                  value={selectedClassFilter}
+                  onChange={e => setSelectedClassFilter(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs bg-white"
+                >
+                  <option value="all">All Classes</option>
+                  {data.classes.map(c => (
+                    <option key={c.id} value={c.id}>{c.name} - {c.section}</option>
+                  ))}
+                </select>
+
+                <button
+                  onClick={() => setShowNewStudentModal(true)}
+                  className="px-3.5 py-2 bg-purple-700 hover:bg-purple-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Enroll New Student</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto text-xs">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 text-slate-700 border-b border-slate-200">
+                    <th className="py-2.5 px-3 font-semibold">Adm No</th>
+                    <th className="py-2.5 px-3 font-semibold">Roll No</th>
+                    <th className="py-2.5 px-3 font-semibold">Student Name</th>
+                    <th className="py-2.5 px-3 font-semibold">Class</th>
+                    <th className="py-2.5 px-3 font-semibold">Father / Mother</th>
+                    <th className="py-2.5 px-3 font-semibold">Parent Phone</th>
+                    <th className="py-2.5 px-3 font-semibold">Blood Grp</th>
+                    <th className="py-2.5 px-3 font-semibold">WhatsApp</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-slate-700">
+                  {students
+                    .filter(s => {
+                      const prof = data.studentsProfile[s.id];
+                      if (selectedClassFilter !== 'all' && prof?.class_id !== selectedClassFilter) return false;
+                      return true;
+                    })
+                    .map(s => {
+                      const prof = data.studentsProfile[s.id];
+                      const cls = data.classes.find(c => c.id === prof?.class_id);
+                      return (
+                        <tr key={s.id} className="hover:bg-slate-50">
+                          <td className="py-2.5 px-3 font-mono font-semibold">{prof?.admission_no}</td>
+                          <td className="py-2.5 px-3 font-bold text-center">{prof?.roll_no}</td>
+                          <td className="py-2.5 px-3 font-bold text-slate-900">{s.full_name}</td>
+                          <td className="py-2.5 px-3">
+                            <span className="px-2 py-0.5 rounded bg-slate-100 font-semibold">{cls?.name}-{cls?.section}</span>
+                          </td>
+                          <td className="py-2.5 px-3">{prof?.father_name}</td>
+                          <td className="py-2.5 px-3 font-mono">{prof?.parent_phone}</td>
+                          <td className="py-2.5 px-3 font-bold text-red-600">{prof?.blood_group || 'O+'}</td>
+                          <td className="py-2.5 px-3">
+                            <button
+                              onClick={() => openWhatsApp(prof?.parent_phone || '', `Hello Parent of ${s.full_name}, greeting from ${data.settings.name}.`)}
+                              className="px-2 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg text-[11px] font-bold flex items-center gap-1"
+                            >
+                              <Send className="w-3 h-3" />
+                              <span>WhatsApp</span>
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* 6. CLASSES & SECTIONS */}
+        {activeTab === 'classes' && (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
+            <div className="flex justify-between items-center">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Classes & Assigned Class Teachers</h3>
+                <p className="text-xs text-slate-500">Organize grade levels and class teachers.</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              {data.classes.map(c => {
+                const teacher = data.users.find(u => u.id === c.class_teacher_id);
+                const classStudents = students.filter(s => data.studentsProfile[s.id]?.class_id === c.id);
+
+                return (
+                  <div key={c.id} className="p-5 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-3">
+                    <div className="flex justify-between items-center">
+                      <span className="text-base font-extrabold text-slate-900">{c.name} - Section {c.section}</span>
+                      <span className="px-2.5 py-0.5 bg-blue-100 text-blue-800 rounded-full font-bold text-[11px]">
+                        {classStudents.length} Students
+                      </span>
+                    </div>
+
+                    <div className="text-slate-600">
+                      <span className="text-slate-400 block text-[10px]">Assigned Class Teacher:</span>
+                      <span className="font-bold text-slate-800">{teacher ? teacher.full_name : 'Not Assigned'}</span>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-200 flex justify-between items-center text-[11px]">
+                      <span className="text-slate-500">Subjects: English, Maths, Science, Social, Hindi</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* 7. UPI FEES & DEFAULTERS (MODULE A) */}
+        {activeTab === 'fees' && (
+          <div className="space-y-6">
+            {/* Pending Verifications Queue */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+              <div className="flex justify-between items-center">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-amber-600" />
+                    <span>Pending UPI Fee Verifications Queue ({pendingPayments.length})</span>
+                  </h3>
+                  <p className="text-xs text-slate-500">Check bank app statement and approve or reject submissions.</p>
+                </div>
+              </div>
+
+              {pendingPayments.length === 0 ? (
+                <div className="py-6 text-center text-xs text-slate-400">
+                  No pending fee verifications at this moment.
+                </div>
+              ) : (
+                <div className="overflow-x-auto text-xs">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 text-slate-700 border-b border-slate-200">
+                        <th className="py-2.5 px-3 font-semibold">Student Name</th>
+                        <th className="py-2.5 px-3 font-semibold">Class</th>
+                        <th className="py-2.5 px-3 font-semibold">Amount Paid</th>
+                        <th className="py-2.5 px-3 font-semibold">Late Fine</th>
+                        <th className="py-2.5 px-3 font-semibold">UTR Number</th>
+                        <th className="py-2.5 px-3 font-semibold">Proof Screenshot</th>
+                        <th className="py-2.5 px-3 font-semibold">Submitted By</th>
+                        <th className="py-2.5 px-3 font-semibold">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                      {pendingPayments.map(p => {
+                        const s = data.users.find(u => u.id === p.student_id);
+                        const prof = data.studentsProfile[p.student_id];
+                        const cls = data.classes.find(c => c.id === prof?.class_id);
+
+                        return (
+                          <tr key={p.id} className="hover:bg-slate-50">
+                            <td className="py-2.5 px-3 font-bold text-slate-900">{s?.full_name}</td>
+                            <td className="py-2.5 px-3">{cls?.name}-{cls?.section}</td>
+                            <td className="py-2.5 px-3 font-bold text-emerald-700">₹{p.amount_paid}</td>
+                            <td className="py-2.5 px-3 font-semibold text-rose-600">₹{p.late_fine}</td>
+                            <td className="py-2.5 px-3 font-mono font-bold text-slate-800">{p.utr_number}</td>
+                            <td className="py-2.5 px-3">
+                              {p.screenshot_url ? (
+                                <button
+                                  onClick={() => setPreviewScreenshotUrl(p.screenshot_url || null)}
+                                  className="text-purple-700 font-bold hover:underline flex items-center gap-1"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                  <span>View Proof</span>
+                                </button>
+                              ) : (
+                                <span className="text-slate-400">No Image</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
+                                {p.submitted_by_role}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <div className="flex items-center gap-2">
+                                <button
+                                  onClick={() => handleApproveFee(p.id)}
+                                  className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold shadow-sm"
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  onClick={() => setRejectingPaymentId(p.id)}
+                                  className="px-2 py-1 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-lg font-bold"
+                                >
+                                  Reject
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Fee Defaulter List (Module A) */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+              <div className="flex justify-between items-center">
+                <div>
+                  <h3 className="text-base font-bold text-rose-700 flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-rose-600" />
+                    <span>Fee Defaulters & Pending Due Reminders</span>
+                  </h3>
+                  <p className="text-xs text-slate-500">Students with pending dues for active academic session.</p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto text-xs">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-rose-50/70 text-slate-800 border-b border-rose-200">
+                      <th className="py-2.5 px-3 font-semibold">Adm No</th>
+                      <th className="py-2.5 px-3 font-semibold">Student Name</th>
+                      <th className="py-2.5 px-3 font-semibold">Class</th>
+                      <th className="py-2.5 px-3 font-semibold">Due Amount</th>
+                      <th className="py-2.5 px-3 font-semibold">Late Fine</th>
+                      <th className="py-2.5 px-3 font-semibold">Total Pending</th>
+                      <th className="py-2.5 px-3 font-semibold">Parent Phone</th>
+                      <th className="py-2.5 px-3 font-semibold">One-Click WhatsApp Reminder</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-slate-700">
+                    {students
+                      .filter(s => {
+                        const paid = data.feePayments.some(p => p.student_id === s.id && p.status === 'APPROVED');
+                        return !paid;
+                      })
+                      .map(s => {
+                        const prof = data.studentsProfile[s.id];
+                        const cls = data.classes.find(c => c.id === prof?.class_id);
+                        const feeStructure = data.feeStructures.find(f => f.class_id === prof?.class_id) || data.feeStructures[0];
+                        const dueAmount = feeStructure ? feeStructure.amount : 2400;
+                        const lateFine = data.settings.late_fee_amount;
+                        const total = dueAmount + lateFine;
+
+                        return (
+                          <tr key={s.id} className="hover:bg-slate-50">
+                            <td className="py-2.5 px-3 font-mono font-semibold">{prof?.admission_no}</td>
+                            <td className="py-2.5 px-3 font-bold text-slate-900">{s.full_name}</td>
+                            <td className="py-2.5 px-3">{cls?.name}-{cls?.section}</td>
+                            <td className="py-2.5 px-3">₹{dueAmount}</td>
+                            <td className="py-2.5 px-3 text-rose-600 font-semibold">+₹{lateFine}</td>
+                            <td className="py-2.5 px-3 font-bold text-rose-700">₹{total}</td>
+                            <td className="py-2.5 px-3 font-mono">{prof?.parent_phone}</td>
+                            <td className="py-2.5 px-3">
+                              <button
+                                onClick={() => sendFeeReminder(s.full_name, total, feeStructure?.due_date || '10th', prof?.parent_phone || '', data.settings.name, data.settings.upi_id)}
+                                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold flex items-center gap-1.5 shadow-sm text-xs"
+                              >
+                                <Send className="w-3.5 h-3.5" />
+                                <span>Send WhatsApp Reminder</span>
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 8. TEACHER ATTENDANCE & AUTO-PAYROLL (MODULE B) */}
+        {activeTab === 'payroll' && (
+          <div className="space-y-6">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+              <div className="flex justify-between items-center">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <DollarSign className="w-4 h-4 text-emerald-600" />
+                    <span>Real-Time Auto-Salary & Attendance Engine (MonuMobile Spec)</span>
+                  </h3>
+                  <p className="text-xs text-slate-500">Live salary calculations based on GPS geofenced attendance logs.</p>
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                {teachers.map(t => {
+                  const prof = data.teachersProfile[t.id];
+                  if (!prof) return null;
+                  const salary = calculateTeacherSalary(prof, data.teacherAttendance);
+
+                  return (
+                    <div key={t.id} className="p-5 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-4 text-xs">
+                      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={t.photo_url}
+                            alt={t.full_name}
+                            className="w-12 h-12 rounded-xl object-cover border border-slate-300"
+                          />
+                          <div>
+                            <h4 className="text-sm font-bold text-slate-900">{t.full_name}</h4>
+                            <p className="text-slate-500">{prof.designation}</p>
+                            <p className="text-[11px] text-slate-400">Shift Time: {prof.shift_start_time} AM • Base: ₹{prof.base_salary.toLocaleString('en-IN')}</p>
+                          </div>
+                        </div>
+
+                        {/* Salary highlight card */}
+                        <div className="bg-emerald-900 text-white px-5 py-3 rounded-2xl shadow-sm space-y-1">
+                          <span className="text-[10px] uppercase font-bold text-emerald-300 block">Net Earned Till Today:</span>
+                          <span className="text-xl font-extrabold text-white">₹{salary.earnedSalaryTillToday.toLocaleString('en-IN')}</span>
+                          <span className="text-[10px] text-emerald-200 block">Projected Month-End: ₹{salary.projectedMonthEndSalary.toLocaleString('en-IN')}</span>
+                        </div>
+                      </div>
+
+                      {/* Stats Grid */}
+                      <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 text-center text-xs">
+                        <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                          <span className="text-slate-400 block text-[10px]">Days in Month</span>
+                          <span className="font-bold text-slate-800">{salary.totalDaysInMonth}</span>
+                        </div>
+                        <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                          <span className="text-slate-400 block text-[10px]">Punched Days</span>
+                          <span className="font-bold text-emerald-700">{salary.daysPresent} ({salary.effectivePayableDaysTillToday} Paid)</span>
+                        </div>
+                        <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                          <span className="text-slate-400 block text-[10px]">Late Marks</span>
+                          <span className="font-bold text-amber-700">{salary.lateMarks}</span>
+                        </div>
+                        <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                          <span className="text-slate-400 block text-[10px]">Paid Leaves Used</span>
+                          <span className="font-bold text-blue-700">{salary.paidLeavesUsed} / {salary.paidLeavesAllowed}</span>
+                        </div>
+                        <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                          <span className="text-slate-400 block text-[10px]">LOP (Unpaid)</span>
+                          <span className="font-bold text-rose-700">{salary.unpaidLeavesLOP} Days</span>
+                        </div>
+                        <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                          <span className="text-slate-400 block text-[10px]">Per Day Rate</span>
+                          <span className="font-bold text-slate-800">₹{salary.perDayRate}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex justify-end pt-1">
+                        <button
+                          onClick={() => window.print()}
+                          className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-bold flex items-center gap-1.5"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                          <span>Print Monthly Salary Slip PDF</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 9. BATCH STUDENT ID CARD GENERATOR (MODULE E) */}
+        {activeTab === 'idcards' && (
+          <div className="space-y-6">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4 no-print">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <Printer className="w-4 h-4 text-emerald-600" />
+                    <span>Batch Student ID Card Generator (CR80 Standard on A4)</span>
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Arranged 8 cards per A4 page with School Logo, Student Photo, QR code & Principal Signature.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <select
+                    value={selectedClassFilter}
+                    onChange={e => setSelectedClassFilter(e.target.value)}
+                    className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs bg-white"
+                  >
+                    <option value="all">All Classes</option>
+                    {data.classes.map(c => (
+                      <option key={c.id} value={c.id}>{c.name} - {c.section}</option>
+                    ))}
+                  </select>
+
+                  <button
+                    onClick={() => window.print()}
+                    className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow"
+                  >
+                    <Printer className="w-4 h-4" />
+                    <span>Print Batch ID Cards (Ctrl+P)</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Printable ID Cards Grid (Print Container) */}
+            <div className="print-container">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-6">
+                {students
+                  .filter(s => {
+                    const prof = data.studentsProfile[s.id];
+                    if (selectedClassFilter !== 'all' && prof?.class_id !== selectedClassFilter) return false;
+                    return true;
+                  })
+                  .map(s => {
+                    const prof = data.studentsProfile[s.id];
+                    const cls = data.classes.find(c => c.id === prof?.class_id);
+
+                    return (
+                      <div
+                        key={s.id}
+                        className="w-full max-w-[400px] mx-auto bg-white rounded-2xl border-2 border-emerald-700 overflow-hidden shadow-md flex flex-col justify-between text-[11px] leading-tight"
+                        style={{ height: '240px' }}
+                      >
+                        {/* ID Card Header */}
+                        <div className="bg-emerald-800 text-white py-2 px-3 flex items-center justify-between border-b border-emerald-900">
+                          <div className="flex items-center gap-2">
+                            <div className="w-6 h-6 rounded-md bg-white/20 flex items-center justify-center text-white shrink-0">
+                              <GraduationCap className="w-4 h-4" />
+                            </div>
+                            <div className="text-left">
+                              <h4 className="font-extrabold text-[11px] uppercase tracking-wide leading-tight">
+                                {data.settings.name}
+                              </h4>
+                              <p className="text-[8px] text-emerald-200">
+                                {data.settings.affiliation_no}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* ID Card Body */}
+                        <div className="p-3 flex gap-3 items-center flex-1">
+                          <div className="w-20 h-24 rounded-lg overflow-hidden border border-slate-300 shrink-0 bg-slate-100">
+                            <img
+                              src={s.photo_url}
+                              alt={s.full_name}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+
+                          <div className="space-y-1 text-slate-800 flex-1">
+                            <div className="text-xs font-bold text-slate-900 leading-none pb-0.5">
+                              {s.full_name}
+                            </div>
+                            <div className="text-[10px] text-emerald-800 font-bold">
+                              CLASS: {cls?.name} - {cls?.section} • ROLL: {prof?.roll_no}
+                            </div>
+                            <div className="text-[10px] text-slate-600">
+                              Adm No: <strong className="font-mono text-slate-900">{prof?.admission_no}</strong>
+                            </div>
+                            <div className="text-[10px] text-slate-600">
+                              Father: {prof?.father_name}
+                            </div>
+                            <div className="text-[10px] text-slate-600">
+                              Emergency: <strong className="font-mono">{prof?.parent_phone}</strong>
+                            </div>
+                            <div className="text-[10px] text-slate-600">
+                              Blood Group: <strong className="text-red-600">{prof?.blood_group || 'O+'}</strong>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* ID Card Footer */}
+                        <div className="bg-slate-50 px-3 py-1.5 border-t border-slate-200 flex justify-between items-center text-[9px] text-slate-500">
+                          <span>Session: {data.sessions.find(ses => ses.id === data.settings.active_session_id)?.name || '2026-2027'}</span>
+                          <span className="font-semibold text-slate-700">Principal Signature</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 10. NOTICE BOARD PUBLISHER (MODULE F) */}
+        {activeTab === 'notices' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Bell className="w-4 h-4 text-purple-700" />
+                <span>Publish New School Circular</span>
+              </h3>
+
+              <form onSubmit={handleCreateNotice} className="space-y-4 text-xs">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Notice Headline</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Winter Break Announcement"
+                    value={noticeForm.title}
+                    onChange={e => setNoticeForm({ ...noticeForm, title: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Notice Details</label>
+                  <textarea
+                    rows={4}
+                    required
+                    placeholder="Type official notification text..."
+                    value={noticeForm.description}
+                    onChange={e => setNoticeForm({ ...noticeForm, description: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full py-2.5 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-xl text-xs shadow-sm transition-all"
+                >
+                  Publish Notice to All Dashboards
+                </button>
+              </form>
+            </div>
+
+            <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+              <h3 className="text-sm font-bold text-slate-900">Active Published Circulars</h3>
+              <div className="space-y-3">
+                {data.homeworkNotices.filter(n => n.type === 'NOTICE').map(notice => (
+                  <div key={notice.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2 text-xs">
+                    <div className="flex justify-between items-start">
+                      <h4 className="font-bold text-slate-900 text-sm">{notice.title}</h4>
+                      <span className="text-[10px] text-slate-400">{notice.created_at}</span>
+                    </div>
+                    <p className="text-slate-600 leading-relaxed">{notice.description}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Screenshot Preview Modal */}
+      {previewScreenshotUrl && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl p-4 space-y-3">
+            <div className="flex justify-between items-center pb-2 border-b border-slate-100">
+              <h4 className="text-xs font-bold text-slate-900">Payment Screenshot Preview</h4>
+              <button
+                onClick={() => setPreviewScreenshotUrl(null)}
+                className="text-slate-400 hover:text-slate-700 font-bold"
+              >
+                ✕ Close
+              </button>
+            </div>
+            <div className="max-h-[70vh] overflow-y-auto">
+              <img
+                src={previewScreenshotUrl}
+                alt="Proof"
+                className="w-full rounded-xl object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reject Payment Modal */}
+      {rejectingPaymentId && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl text-xs">
+            <h4 className="text-sm font-bold text-slate-900">Reject Fee Payment</h4>
+            <p className="text-slate-500">Please provide a reason for rejecting this fee payment submission:</p>
+            <textarea
+              rows={3}
+              value={rejectRemark}
+              onChange={e => setRejectRemark(e.target.value)}
+              className="w-full p-3 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-rose-500 focus:outline-none"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setRejectingPaymentId(null)}
+                className="px-4 py-2 bg-slate-100 text-slate-700 font-semibold rounded-xl"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmRejectFee}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl"
+              >
+                Confirm Rejection
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

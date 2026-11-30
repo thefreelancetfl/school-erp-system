@@ -1,0 +1,769 @@
+// ==========================================================
+// LOCAL DATABASE & STORE (MIRRORS CLOUDFLARE D1 + R2)
+// Initialized from schema.sql & seed.sql with full reactivity
+// ==========================================================
+
+import {
+  SchoolSettings,
+  Session,
+  User,
+  TeacherProfile,
+  SchoolClass,
+  StudentProfile,
+  TeacherAttendance,
+  StudentAttendance,
+  FeeStructure,
+  FeePayment,
+  Exam,
+  ExamMark,
+  ExamRemark,
+  HomeworkNotice,
+  InstagramPost
+} from '../types';
+
+const STORAGE_KEY = 'school_erp_d1_database_v1';
+
+export interface DatabaseState {
+  settings: SchoolSettings;
+  sessions: Session[];
+  users: User[];
+  teachersProfile: Record<string, TeacherProfile>;
+  classes: SchoolClass[];
+  studentsProfile: Record<string, StudentProfile>;
+  teacherAttendance: TeacherAttendance[];
+  studentAttendance: StudentAttendance[];
+  feeStructures: FeeStructure[];
+  feePayments: FeePayment[];
+  exams: Exam[];
+  examMarks: ExamMark[];
+  examRemarks: ExamRemark[];
+  homeworkNotices: HomeworkNotice[];
+  instagramPosts: InstagramPost[];
+}
+
+// Initial Seed Data matching seed.sql
+export const initialSeed: DatabaseState = {
+  settings: {
+    id: 'default',
+    name: 'SARASWATI VIDYA MANDIR SR. SEC. SCHOOL',
+    affiliation_no: 'CBSE AFF. NO. 2130892 / SCHOOL CODE: 60234',
+    address: 'Sector 12, Vidya Nagar, Near City Park, New Delhi - 110075',
+    phone: '+91 11 2808 4567',
+    whatsapp_number: '919876543210',
+    email: 'contact@svmsschool.edu.in',
+    website: 'https://svmsschool.edu.in',
+    logo_url: 'https://images.unsplash.com/photo-1546410531-bb4caa6b424d?w=300&auto=format&fit=crop&q=80',
+    signature_url: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 70" width="240" height="70"><path d="M15,48 C35,20 48,15 65,30 C78,42 90,60 105,32 C115,15 130,22 145,45 C155,58 175,30 190,38 C205,45 210,35 225,42 M40,42 Q75,44 140,43 M80,25 Q110,65 115,62 M160,35 Q180,60 215,50" stroke="%231e3a8a" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    upi_id: 'svmfees@okicici',
+    latitude: 28.613939,
+    longitude: 77.209021,
+    geofence_radius_m: 100,
+    late_fee_amount: 50.0,
+    late_fee_due_day: 10,
+    active_session_id: 'session_2026_2027'
+  },
+  sessions: [
+    {
+      id: 'session_2026_2027',
+      name: '2026-2027',
+      start_date: '2026-04-01',
+      end_date: '2027-03-31',
+      is_active: 1
+    },
+    {
+      id: 'session_2025_2026',
+      name: '2025-2026',
+      start_date: '2025-04-01',
+      end_date: '2026-03-31',
+      is_active: 0
+    }
+  ],
+  users: [
+    {
+      id: 'usr_admin',
+      username: 'admin',
+      password_hash: 'admin123',
+      role: 'ADMIN',
+      full_name: 'Dr. R. K. Sharma (Principal)',
+      phone: '+91 9876543210',
+      email: 'principal@svmsschool.edu.in',
+      photo_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
+      is_active: 1
+    },
+    {
+      id: 'usr_t1',
+      username: 'teacher1',
+      password_hash: 'teacher123',
+      role: 'TEACHER',
+      full_name: 'Mrs. Sunita Verma',
+      phone: '+91 9811223344',
+      email: 'sunita.verma@svmsschool.edu.in',
+      photo_url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=200&auto=format&fit=crop&q=80',
+      is_active: 1
+    },
+    {
+      id: 'usr_t2',
+      username: 'teacher2',
+      password_hash: 'teacher123',
+      role: 'TEACHER',
+      full_name: 'Mr. Rajesh Kumar',
+      phone: '+91 9822334455',
+      email: 'rajesh.kumar@svmsschool.edu.in',
+      photo_url: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=200&auto=format&fit=crop&q=80',
+      is_active: 1
+    },
+    {
+      id: 'usr_s1',
+      username: 'student1',
+      password_hash: 'student123',
+      role: 'STUDENT',
+      full_name: 'Aarav Sharma',
+      phone: '+91 9871112233',
+      email: 'parent.aarav@gmail.com',
+      photo_url: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=200&auto=format&fit=crop&q=80',
+      is_active: 1
+    },
+    {
+      id: 'usr_s2',
+      username: 'student2',
+      password_hash: 'student123',
+      role: 'STUDENT',
+      full_name: 'Priya Patel',
+      phone: '+91 9872223344',
+      email: 'parent.priya@gmail.com',
+      photo_url: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=200&auto=format&fit=crop&q=80',
+      is_active: 1
+    },
+    {
+      id: 'usr_s3',
+      username: 'student3',
+      password_hash: 'student123',
+      role: 'STUDENT',
+      full_name: 'Rohan Gupta',
+      phone: '+91 9873334455',
+      email: 'parent.rohan@gmail.com',
+      photo_url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80',
+      is_active: 1
+    },
+    {
+      id: 'usr_s4',
+      username: 'student4',
+      password_hash: 'student123',
+      role: 'STUDENT',
+      full_name: 'Ananya Singh',
+      phone: '+91 9874445566',
+      email: 'parent.ananya@gmail.com',
+      photo_url: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=200&auto=format&fit=crop&q=80',
+      is_active: 1
+    },
+    {
+      id: 'usr_s5',
+      username: 'student5',
+      password_hash: 'student123',
+      role: 'STUDENT',
+      full_name: 'Aditya Verma',
+      phone: '+91 9875556677',
+      email: 'parent.aditya@gmail.com',
+      photo_url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&auto=format&fit=crop&q=80',
+      is_active: 1
+    }
+  ],
+  teachersProfile: {
+    'usr_t1': {
+      user_id: 'usr_t1',
+      designation: 'PGT Mathematics & Class 10-A Class Teacher',
+      base_salary: 32000.0,
+      paid_leaves_per_month: 2,
+      shift_start_time: '08:30',
+      permissions_json: {
+        can_mark_attendance: true,
+        can_enter_marks: true,
+        can_collect_fees: true,
+        can_post_homework: true
+      }
+    },
+    'usr_t2': {
+      user_id: 'usr_t2',
+      designation: 'TGT Science & Class 9-A Class Teacher',
+      base_salary: 28000.0,
+      paid_leaves_per_month: 2,
+      shift_start_time: '08:30',
+      permissions_json: {
+        can_mark_attendance: true,
+        can_enter_marks: true,
+        can_collect_fees: true,
+        can_post_homework: true
+      }
+    }
+  },
+  classes: [
+    {
+      id: 'cls_10a',
+      name: 'Class 10',
+      section: 'A',
+      class_teacher_id: 'usr_t1'
+    },
+    {
+      id: 'cls_9a',
+      name: 'Class 9',
+      section: 'A',
+      class_teacher_id: 'usr_t2'
+    }
+  ],
+  studentsProfile: {
+    'usr_s1': {
+      user_id: 'usr_s1',
+      admission_no: 'SVM-2026-001',
+      roll_no: 1,
+      class_id: 'cls_10a',
+      session_id: 'session_2026_2027',
+      father_name: 'Mr. Dinesh Sharma',
+      mother_name: 'Mrs. Rekha Sharma',
+      dob: '2010-05-15',
+      blood_group: 'O+',
+      address: 'H.No 45, Sector 14, Dwarka, New Delhi',
+      parent_phone: '9871112233'
+    },
+    'usr_s2': {
+      user_id: 'usr_s2',
+      admission_no: 'SVM-2026-002',
+      roll_no: 2,
+      class_id: 'cls_10a',
+      session_id: 'session_2026_2027',
+      father_name: 'Mr. Haresh Patel',
+      mother_name: 'Mrs. Gita Patel',
+      dob: '2010-08-22',
+      blood_group: 'B+',
+      address: 'Flat 204, Royal Heights, Janakpuri, New Delhi',
+      parent_phone: '9872223344'
+    },
+    'usr_s3': {
+      user_id: 'usr_s3',
+      admission_no: 'SVM-2026-003',
+      roll_no: 3,
+      class_id: 'cls_10a',
+      session_id: 'session_2026_2027',
+      father_name: 'Mr. Vikram Gupta',
+      mother_name: 'Mrs. Meena Gupta',
+      dob: '2010-02-10',
+      blood_group: 'A+',
+      address: 'Plot 89, Mohan Garden, Uttam Nagar, New Delhi',
+      parent_phone: '9873334455'
+    },
+    'usr_s4': {
+      user_id: 'usr_s4',
+      admission_no: 'SVM-2026-004',
+      roll_no: 1,
+      class_id: 'cls_9a',
+      session_id: 'session_2026_2027',
+      father_name: 'Mr. Sanjay Singh',
+      mother_name: 'Mrs. Pooja Singh',
+      dob: '2011-11-04',
+      blood_group: 'AB+',
+      address: 'A-12, Vikas Nagar, New Delhi',
+      parent_phone: '9874445566'
+    },
+    'usr_s5': {
+      user_id: 'usr_s5',
+      admission_no: 'SVM-2026-005',
+      roll_no: 2,
+      class_id: 'cls_9a',
+      session_id: 'session_2026_2027',
+      father_name: 'Mr. Amit Verma',
+      mother_name: 'Mrs. Rashmi Verma',
+      dob: '2011-07-19',
+      blood_group: 'O-',
+      address: 'B-77, Palam Colony, New Delhi',
+      parent_phone: '9875556677'
+    }
+  },
+  teacherAttendance: [
+    {
+      id: 'ta_t1_today',
+      teacher_id: 'usr_t1',
+      date: new Date().toISOString().split('T')[0],
+      punch_in_time: '08:25 AM',
+      punch_in_lat: 28.613940,
+      punch_in_lng: 77.209020,
+      punch_in_selfie_url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=300&auto=format&fit=crop&q=80',
+      punch_out_time: '02:30 PM',
+      punch_out_lat: 28.613940,
+      punch_out_lng: 77.209020,
+      punch_out_selfie_url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=300&auto=format&fit=crop&q=80',
+      status: 'PRESENT',
+      leave_type: 'NONE'
+    }
+  ],
+  studentAttendance: [
+    {
+      id: 'sa_s1_today',
+      student_id: 'usr_s1',
+      class_id: 'cls_10a',
+      session_id: 'session_2026_2027',
+      date: new Date().toISOString().split('T')[0],
+      status: 'PRESENT',
+      marked_by: 'usr_t1'
+    },
+    {
+      id: 'sa_s2_today',
+      student_id: 'usr_s2',
+      class_id: 'cls_10a',
+      session_id: 'session_2026_2027',
+      date: new Date().toISOString().split('T')[0],
+      status: 'ABSENT',
+      marked_by: 'usr_t1'
+    },
+    {
+      id: 'sa_s3_today',
+      student_id: 'usr_s3',
+      class_id: 'cls_10a',
+      session_id: 'session_2026_2027',
+      date: new Date().toISOString().split('T')[0],
+      status: 'PRESENT',
+      marked_by: 'usr_t1'
+    }
+  ],
+  feeStructures: [
+    {
+      id: 'fee_10a_term1',
+      class_id: 'cls_10a',
+      session_id: 'session_2026_2027',
+      title: 'Monthly Tuition Fee (November 2026)',
+      amount: 2400.0,
+      due_date: '2026-11-10'
+    },
+    {
+      id: 'fee_9a_term1',
+      class_id: 'cls_9a',
+      session_id: 'session_2026_2027',
+      title: 'Monthly Tuition Fee (November 2026)',
+      amount: 2200.0,
+      due_date: '2026-11-10'
+    }
+  ],
+  feePayments: [
+    {
+      id: 'fp_001',
+      student_id: 'usr_s1',
+      fee_structure_id: 'fee_10a_term1',
+      session_id: 'session_2026_2027',
+      amount_paid: 2400.0,
+      late_fine: 0.0,
+      utr_number: '432198765432',
+      screenshot_url: 'https://images.unsplash.com/photo-1559526324-4b87b5e36e44?w=500&auto=format&fit=crop&q=80',
+      submitted_by_role: 'STUDENT',
+      status: 'APPROVED',
+      admin_remark: 'Verified with SBI UPI Bank Statement',
+      receipt_no: 'REC-2026-1001',
+      verified_at: '2026-11-05 10:30:00',
+      created_at: '2026-11-05 09:45:00'
+    },
+    {
+      id: 'fp_002',
+      student_id: 'usr_s2',
+      fee_structure_id: 'fee_10a_term1',
+      session_id: 'session_2026_2027',
+      amount_paid: 2450.0,
+      late_fine: 50.0,
+      utr_number: '432198765433',
+      screenshot_url: 'https://images.unsplash.com/photo-1559526324-4b87b5e36e44?w=500&auto=format&fit=crop&q=80',
+      submitted_by_role: 'STUDENT',
+      status: 'PENDING',
+      admin_remark: '',
+      receipt_no: '',
+      verified_at: '',
+      created_at: '2026-11-20 14:15:00'
+    }
+  ],
+  exams: [
+    {
+      id: 'ex_half_yearly',
+      session_id: 'session_2026_2027',
+      name: 'Half Yearly Examination 2026',
+      start_date: '2026-09-15'
+    },
+    {
+      id: 'ex_unit_test',
+      session_id: 'session_2026_2027',
+      name: 'Unit Test 2 (Winter 2026)',
+      start_date: '2026-11-25'
+    }
+  ],
+  examMarks: [
+    { id: 'm_s1_math', exam_id: 'ex_half_yearly', student_id: 'usr_s1', subject_name: 'Mathematics', max_marks: 100, obtained_marks: 94 },
+    { id: 'm_s1_sci', exam_id: 'ex_half_yearly', student_id: 'usr_s1', subject_name: 'Science', max_marks: 100, obtained_marks: 91 },
+    { id: 'm_s1_eng', exam_id: 'ex_half_yearly', student_id: 'usr_s1', subject_name: 'English', max_marks: 100, obtained_marks: 88 },
+    { id: 'm_s1_soc', exam_id: 'ex_half_yearly', student_id: 'usr_s1', subject_name: 'Social Science', max_marks: 100, obtained_marks: 90 },
+    { id: 'm_s1_hin', exam_id: 'ex_half_yearly', student_id: 'usr_s1', subject_name: 'Hindi', max_marks: 100, obtained_marks: 85 },
+
+    { id: 'm_s2_math', exam_id: 'ex_half_yearly', student_id: 'usr_s2', subject_name: 'Mathematics', max_marks: 100, obtained_marks: 82 },
+    { id: 'm_s2_sci', exam_id: 'ex_half_yearly', student_id: 'usr_s2', subject_name: 'Science', max_marks: 100, obtained_marks: 78 },
+    { id: 'm_s2_eng', exam_id: 'ex_half_yearly', student_id: 'usr_s2', subject_name: 'English', max_marks: 100, obtained_marks: 85 },
+    { id: 'm_s2_soc', exam_id: 'ex_half_yearly', student_id: 'usr_s2', subject_name: 'Social Science', max_marks: 100, obtained_marks: 80 },
+    { id: 'm_s2_hin', exam_id: 'ex_half_yearly', student_id: 'usr_s2', subject_name: 'Hindi', max_marks: 100, obtained_marks: 79 },
+
+    { id: 'm_s3_math', exam_id: 'ex_half_yearly', student_id: 'usr_s3', subject_name: 'Mathematics', max_marks: 100, obtained_marks: 72 },
+    { id: 'm_s3_sci', exam_id: 'ex_half_yearly', student_id: 'usr_s3', subject_name: 'Science', max_marks: 100, obtained_marks: 68 },
+    { id: 'm_s3_eng', exam_id: 'ex_half_yearly', student_id: 'usr_s3', subject_name: 'English', max_marks: 100, obtained_marks: 75 },
+    { id: 'm_s3_soc', exam_id: 'ex_half_yearly', student_id: 'usr_s3', subject_name: 'Social Science', max_marks: 100, obtained_marks: 70 },
+    { id: 'm_s3_hin', exam_id: 'ex_half_yearly', student_id: 'usr_s3', subject_name: 'Hindi', max_marks: 100, obtained_marks: 65 }
+  ],
+  examRemarks: [
+    {
+      id: 'rem_s1',
+      exam_id: 'ex_half_yearly',
+      student_id: 'usr_s1',
+      teacher_remark: 'Outstanding academic performance and exemplary conduct in all subjects.',
+      promoted_to: 'Eligible for Class 10 Pre-Boards'
+    },
+    {
+      id: 'rem_s2',
+      exam_id: 'ex_half_yearly',
+      student_id: 'usr_s2',
+      teacher_remark: 'Very good grasp of concepts. Consistent effort in Science needed.',
+      promoted_to: 'Eligible for Class 10 Pre-Boards'
+    },
+    {
+      id: 'rem_s3',
+      exam_id: 'ex_half_yearly',
+      student_id: 'usr_s3',
+      teacher_remark: 'Satisfactory performance. Advised to participate actively in class discussions.',
+      promoted_to: 'Eligible for Class 10 Pre-Boards'
+    }
+  ],
+  homeworkNotices: [
+    {
+      id: 'hn_01',
+      type: 'HOMEWORK',
+      class_id: 'cls_10a',
+      title: 'Maths Exercise 8.3 & Theorem 6.1',
+      description: 'Complete all questions from NCERT Trigonometric Identities Exercise 8.3 in homework notebook. Submission tomorrow morning.',
+      created_by: 'usr_t1',
+      created_at: '2026-11-28 14:00'
+    },
+    {
+      id: 'hn_02',
+      type: 'HOMEWORK',
+      class_id: 'cls_9a',
+      title: 'Physics: Newton Laws of Motion numericals',
+      description: 'Solve numericals 1 to 10 from Chapter 9. Prepare for oral question session on Monday.',
+      created_by: 'usr_t2',
+      created_at: '2026-11-28 15:30'
+    },
+    {
+      id: 'hn_03',
+      type: 'NOTICE',
+      title: 'Annual Sports Meet 2026-27 Announcement',
+      description: 'The Annual Sports Day will be held on 15th December 2026. Events include 100m, 400m relay, Long jump, Kho-Kho, and Badminton. Interested students should submit names to their sports teachers by 5th Dec.',
+      created_by: 'usr_admin',
+      created_at: '2026-11-25 10:00'
+    },
+    {
+      id: 'hn_04',
+      type: 'NOTICE',
+      title: 'Winter Uniform Mandatory Notice',
+      description: 'With effect from 1st December 2026, all students must attend school in full winter uniform (Navy blue blazer, sweater, and tie).',
+      created_by: 'usr_admin',
+      created_at: '2026-11-27 11:30'
+    }
+  ],
+  instagramPosts: [
+    {
+      id: 'ig_01',
+      caption: 'Celebrating our champions! 🏆 Saraswati Vidya Mandir won 1st prize at the State Level Science & Innovation Fair 2026. Proud of our young innovators! #ScienceExhibition #CBSE #ProudMoment',
+      media_type: 'IMAGE',
+      media_url: 'https://images.unsplash.com/photo-1581092921461-eab62e97a780?w=800&auto=format&fit=crop&q=80',
+      permalink: 'https://instagram.com/svm_school_official',
+      timestamp: '2 hours ago',
+      likes: 342,
+      category: 'Academic'
+    },
+    {
+      id: 'ig_02',
+      caption: 'Inter-House Annual Sports Meet 2026! 🏃‍♂️ Incredible energy, athletics, and teamwork displayed by Shivaji House & Tagore House. #SportsDay #Athletics #FitnessFirst',
+      media_type: 'IMAGE',
+      media_url: 'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?w=800&auto=format&fit=crop&q=80',
+      permalink: 'https://instagram.com/svm_school_official',
+      timestamp: '1 day ago',
+      likes: 518,
+      category: 'Sports'
+    },
+    {
+      id: 'ig_03',
+      caption: 'Mesmerizing cultural dance performance during our 25th Silver Jubilee Annual Function celebration! 🎭 #CulturalFest #SchoolLife #TraditionAndExcellence',
+      media_type: 'VIDEO',
+      media_url: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=800&auto=format&fit=crop&q=80',
+      thumbnail_url: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=800&auto=format&fit=crop&q=80',
+      permalink: 'https://instagram.com/svm_school_official',
+      timestamp: '3 days ago',
+      likes: 679,
+      category: 'Cultural'
+    },
+    {
+      id: 'ig_04',
+      caption: 'Robotics & AI Lab in action! 🤖 Class 9 & 10 students building autonomous line follower robots with microcontrollers. Preparing our students for futuristic careers.',
+      media_type: 'IMAGE',
+      media_url: 'https://images.unsplash.com/photo-1485827404703-89b55fcc595e?w=800&auto=format&fit=crop&q=80',
+      permalink: 'https://instagram.com/svm_school_official',
+      timestamp: '5 days ago',
+      likes: 420,
+      category: 'Academic'
+    },
+    {
+      id: 'ig_05',
+      caption: 'Campus Tour: A lush green 5-acre campus with state-of-the-art smart classrooms, composite labs, sports pavilion, and library with over 15,000 books. 🌿📚',
+      media_type: 'IMAGE',
+      media_url: 'https://images.unsplash.com/photo-1562774053-701939374585?w=800&auto=format&fit=crop&q=80',
+      permalink: 'https://instagram.com/svm_school_official',
+      timestamp: '1 week ago',
+      likes: 835,
+      category: 'Campus'
+    },
+    {
+      id: 'ig_06',
+      caption: 'Heartiest congratulations to our Board Toppers 2026! 100% CBSE Class 10 & 12 pass percentage with 28 students securing above 95%. #BoardResults #Excellence',
+      media_type: 'IMAGE',
+      media_url: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=800&auto=format&fit=crop&q=80',
+      permalink: 'https://instagram.com/svm_school_official',
+      timestamp: '2 weeks ago',
+      likes: 954,
+      category: 'Awards'
+    }
+  ]
+};
+
+// Database Service with localStorage persistence and API synchronization
+class DBService {
+  private data: DatabaseState;
+
+  constructor() {
+    this.data = this.load();
+  }
+
+  private load(): DatabaseState {
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      if (stored) {
+        return JSON.parse(stored);
+      }
+    } catch (e) {
+      console.warn('Could not read from localStorage, using initialSeed', e);
+    }
+    return initialSeed;
+  }
+
+  private save(): void {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+    } catch (e) {
+      console.error('Error saving to localStorage', e);
+    }
+  }
+
+  public resetToDefault(): DatabaseState {
+    this.data = JSON.parse(JSON.stringify(initialSeed));
+    this.save();
+    return this.data;
+  }
+
+  public getState(): DatabaseState {
+    return this.data;
+  }
+
+  // --- Settings ---
+  public updateSettings(settings: Partial<SchoolSettings>): SchoolSettings {
+    this.data.settings = { ...this.data.settings, ...settings };
+    this.save();
+    return this.data.settings;
+  }
+
+  // --- Sessions ---
+  public addSession(session: Session): Session[] {
+    this.data.sessions.push(session);
+    this.save();
+    return this.data.sessions;
+  }
+
+  public setActiveSession(sessionId: string): void {
+    this.data.sessions = this.data.sessions.map(s => ({
+      ...s,
+      is_active: s.id === sessionId ? 1 : 0
+    }));
+    this.data.settings.active_session_id = sessionId;
+    this.save();
+  }
+
+  // --- Users, Teachers, Students ---
+  public addUser(user: User): User {
+    this.data.users.push(user);
+    this.save();
+    return user;
+  }
+
+  public updateUser(id: string, updates: Partial<User>): User | undefined {
+    const idx = this.data.users.findIndex(u => u.id === id);
+    if (idx !== -1) {
+      this.data.users[idx] = { ...this.data.users[idx], ...updates };
+      this.save();
+      return this.data.users[idx];
+    }
+    return undefined;
+  }
+
+  public updateTeacherProfile(userId: string, profile: Partial<TeacherProfile>): TeacherProfile {
+    const existing = this.data.teachersProfile[userId] || {
+      user_id: userId,
+      designation: 'Teacher',
+      base_salary: 25000,
+      paid_leaves_per_month: 2,
+      shift_start_time: '08:30',
+      permissions_json: {
+        can_mark_attendance: true,
+        can_enter_marks: true,
+        can_collect_fees: true,
+        can_post_homework: true
+      }
+    };
+    this.data.teachersProfile[userId] = { ...existing, ...profile };
+    this.save();
+    return this.data.teachersProfile[userId];
+  }
+
+  public updateStudentProfile(userId: string, profile: Partial<StudentProfile>): StudentProfile {
+    const existing = this.data.studentsProfile[userId];
+    if (existing) {
+      this.data.studentsProfile[userId] = { ...existing, ...profile };
+      this.save();
+      return this.data.studentsProfile[userId];
+    }
+    throw new Error('Student profile not found');
+  }
+
+  // --- Classes ---
+  public addClass(schoolClass: SchoolClass): SchoolClass {
+    this.data.classes.push(schoolClass);
+    this.save();
+    return schoolClass;
+  }
+
+  // --- Teacher Attendance ---
+  public punchTeacherAttendance(record: TeacherAttendance): TeacherAttendance {
+    const existingIdx = this.data.teacherAttendance.findIndex(
+      a => a.teacher_id === record.teacher_id && a.date === record.date
+    );
+    if (existingIdx !== -1) {
+      this.data.teacherAttendance[existingIdx] = { ...this.data.teacherAttendance[existingIdx], ...record };
+    } else {
+      this.data.teacherAttendance.push(record);
+    }
+    this.save();
+    return record;
+  }
+
+  // --- Student Attendance ---
+  public markStudentAttendance(records: StudentAttendance[]): void {
+    records.forEach(rec => {
+      const idx = this.data.studentAttendance.findIndex(
+        s => s.student_id === rec.student_id && s.date === rec.date
+      );
+      if (idx !== -1) {
+        this.data.studentAttendance[idx] = rec;
+      } else {
+        this.data.studentAttendance.push(rec);
+      }
+    });
+    this.save();
+  }
+
+  // --- Fee Payments ---
+  public submitFeePayment(payment: FeePayment): FeePayment {
+    this.data.feePayments.push(payment);
+    this.save();
+    return payment;
+  }
+
+  public verifyFeePayment(
+    paymentId: string,
+    status: 'APPROVED' | 'REJECTED',
+    adminRemark: string,
+    receiptNo?: string
+  ): FeePayment | undefined {
+    const p = this.data.feePayments.find(item => item.id === paymentId);
+    if (p) {
+      p.status = status;
+      p.admin_remark = adminRemark;
+      p.verified_at = new Date().toISOString().replace('T', ' ').substring(0, 19);
+      if (status === 'APPROVED') {
+        p.receipt_no = receiptNo || `REC-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+      }
+      this.save();
+      return p;
+    }
+    return undefined;
+  }
+
+  // --- Exams & Marks ---
+  public addExam(exam: Exam): Exam {
+    this.data.exams.push(exam);
+    this.save();
+    return exam;
+  }
+
+  public saveExamMarks(marks: ExamMark[]): void {
+    marks.forEach(m => {
+      const idx = this.data.examMarks.findIndex(
+        item => item.exam_id === m.exam_id && item.student_id === m.student_id && item.subject_name === m.subject_name
+      );
+      if (idx !== -1) {
+        this.data.examMarks[idx] = m;
+      } else {
+        this.data.examMarks.push(m);
+      }
+    });
+    this.save();
+  }
+
+  public saveExamRemark(remark: ExamRemark): void {
+    const idx = this.data.examRemarks.findIndex(
+      r => r.exam_id === remark.exam_id && r.student_id === remark.student_id
+    );
+    if (idx !== -1) {
+      this.data.examRemarks[idx] = remark;
+    } else {
+      this.data.examRemarks.push(remark);
+    }
+    this.save();
+  }
+
+  // --- Homework & Notices ---
+  public addHomeworkNotice(item: HomeworkNotice): HomeworkNotice {
+    this.data.homeworkNotices.unshift(item);
+    this.save();
+    return item;
+  }
+
+  // --- Academic Session Promotion (Rollover) ---
+  public promoteStudents(
+    targetSessionId: string,
+    promotions: Array<{ studentUserId: string; targetClassId: string; status: 'PROMOTED' | 'RETAINED' | 'ALUMNI' }>
+  ): void {
+    promotions.forEach(p => {
+      const studentProfile = this.data.studentsProfile[p.studentUserId];
+      if (studentProfile) {
+        if (p.status === 'PROMOTED') {
+          studentProfile.class_id = p.targetClassId;
+          studentProfile.session_id = targetSessionId;
+        } else if (p.status === 'RETAINED') {
+          studentProfile.session_id = targetSessionId;
+        } else if (p.status === 'ALUMNI') {
+          // Keep session, mark user as inactive or alumni
+          const user = this.data.users.find(u => u.id === p.studentUserId);
+          if (user) user.is_active = 0;
+        }
+      }
+    });
+    this.save();
+  }
+}
+
+export const db = new DBService();

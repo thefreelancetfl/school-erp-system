@@ -1,0 +1,21 @@
+{
+  "short_name": "SVM ERP",
+  "name": "Saraswati Vidya Mandir ERP Portal",
+  "icons": [
+    {
+      "src": "https://api.iconify.design/lucide:graduation-cap.svg?color=%2315803d",
+      "type": "image/svg+xml",
+      "sizes": "192x192"
+    },
+    {
+      "src": "https://api.iconify.design/lucide:graduation-cap.svg?color=%2315803d",
+      "type": "image/svg+xml",
+      "sizes": "512x512"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#ffffff",
+  "theme_color": "#15803d",
+  "display": "standalone",
+  "orientation": "portrait"
+}

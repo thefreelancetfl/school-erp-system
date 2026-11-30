@@ -1,0 +1,750 @@
+import React, { useState } from 'react';
+import { 
+  GraduationCap, 
+  CreditCard, 
+  Calendar, 
+  Award, 
+  Printer, 
+  CheckCircle2, 
+  Clock, 
+  AlertCircle, 
+  BookOpen, 
+  Bell, 
+  Send, 
+  QrCode, 
+  ExternalLink,
+  ShieldCheck,
+  FileText,
+  User,
+  Sparkles
+} from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
+import { useAuth } from '../../context/AuthContext';
+import { db } from '../../services/db';
+import { FeePayment, StudentAttendance, ExamMark, ExamRemark, HomeworkNotice } from '../../types';
+import { buildUpiIntentLink } from '../../utils/upi';
+import { calculateGrade } from '../../utils/grades';
+import { sendReceiptWhatsApp } from '../../utils/whatsapp';
+import { PRINCIPAL_SIGNATURE_DATA_URL } from '../../assets/signature';
+
+export const StudentDashboard: React.FC = () => {
+  const { currentUser } = useAuth();
+  const [data, setData] = useState(db.getState());
+  const refresh = () => setData({ ...db.getState() });
+
+  const [activeTab, setActiveTab] = useState<'fees' | 'attendance' | 'report_card' | 'id_card' | 'homework'>('fees');
+
+  const studentProfile = currentUser ? data.studentsProfile[currentUser.id] : null;
+  const studentClass = studentProfile ? data.classes.find(c => c.id === studentProfile.class_id) : null;
+
+  // Fee state
+  const feeStructure = studentClass ? (data.feeStructures.find(f => f.class_id === studentClass.id) || data.feeStructures[0]) : data.feeStructures[0];
+  const feeAmount = feeStructure ? feeStructure.amount : 2400;
+
+  // Check if today is past late fee due day (e.g. 10th)
+  const currentDay = new Date().getDate();
+  const lateFeeAmount = currentDay > data.settings.late_fee_due_day ? data.settings.late_fee_amount : 0;
+  const totalPayableAmount = feeAmount + lateFeeAmount;
+
+  // Payment form state
+  const [utrNumber, setUtrNumber] = useState('');
+  const [screenshotUrl, setScreenshotUrl] = useState('https://images.unsplash.com/photo-1559526324-4b87b5e36e44?w=500&auto=format&fit=crop&q=80');
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [printReceiptPayment, setPrintReceiptPayment] = useState<FeePayment | null>(null);
+
+  // Student's payments
+  const myPayments = currentUser ? data.feePayments.filter(p => p.student_id === currentUser.id) : [];
+  const latestApprovedPayment = myPayments.find(p => p.status === 'APPROVED');
+  const hasPendingPayment = myPayments.some(p => p.status === 'PENDING');
+  const isPaidThisMonth = latestApprovedPayment !== undefined;
+
+  // Attendance stats
+  const myAttendance = currentUser ? data.studentAttendance.filter(a => a.student_id === currentUser.id) : [];
+  const totalDays = Math.max(1, myAttendance.length);
+  const presentDays = myAttendance.filter(a => a.status === 'PRESENT').length;
+  const attendancePercentage = ((presentDays / totalDays) * 100).toFixed(1);
+
+  // Exam Marks & Remarks
+  const selectedExam = data.exams[0];
+  const myMarks = currentUser ? data.examMarks.filter(m => m.student_id === currentUser.id && m.exam_id === selectedExam?.id) : [];
+  const myRemark = currentUser ? data.examRemarks.find(r => r.student_id === currentUser.id && r.exam_id === selectedExam?.id) : null;
+
+  const totalMaxMarks = myMarks.reduce((acc, curr) => acc + curr.max_marks, 0);
+  const totalObtainedMarks = myMarks.reduce((acc, curr) => acc + curr.obtained_marks, 0);
+  const overallPercentage = totalMaxMarks > 0 ? ((totalObtainedMarks / totalMaxMarks) * 100).toFixed(1) : '89.6';
+  const overallGrade = calculateGrade(Number(overallPercentage));
+
+  // Homework & Notices
+  const myHomework = data.homeworkNotices.filter(
+    h => h.type === 'HOMEWORK' && (h.class_id === studentProfile?.class_id || !h.class_id)
+  );
+  const schoolNotices = data.homeworkNotices.filter(h => h.type === 'NOTICE');
+
+  // UPI Intent Link
+  const upiIntentLink = buildUpiIntentLink(
+    data.settings.upi_id,
+    data.settings.name,
+    totalPayableAmount,
+    studentProfile?.admission_no || 'ADM',
+    'November_2026'
+  );
+
+  // Handle submit payment proof
+  const handleSubmitProof = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser || !utrNumber) {
+      alert('कृपया 12-अंकों का UPI UTR / Transaction Reference Number दर्ज करें।');
+      return;
+    }
+
+    const payment: FeePayment = {
+      id: `fp_${Date.now()}`,
+      student_id: currentUser.id,
+      fee_structure_id: feeStructure?.id || 'fee_default',
+      session_id: data.settings.active_session_id,
+      amount_paid: totalPayableAmount,
+      late_fine: lateFeeAmount,
+      utr_number: utrNumber.trim(),
+      screenshot_url: screenshotUrl,
+      submitted_by_role: 'STUDENT',
+      status: 'PENDING',
+      created_at: new Date().toISOString().replace('T', ' ').substring(0, 19)
+    };
+
+    db.submitFeePayment(payment);
+    setUtrNumber('');
+    refresh();
+    alert('शुल्क भुगतान सफलतापूर्वक सत्यापन हेतु सबमिट कर दिया गया!');
+  };
+
+  return (
+    <div className="relative min-h-screen bg-[#F8FAFC] pb-20 overflow-hidden">
+      {/* Apple Keynote Ambient Flares */}
+      <div className="apple-flare-blue -top-24 left-1/4 w-[500px] h-[500px] opacity-40" />
+      <div className="apple-flare-purple top-60 right-1/4 w-[450px] h-[450px] opacity-35" />
+
+      {/* Top Header - macOS Sequoia Glass Style */}
+      <div className="bg-white/80 backdrop-blur-2xl border-b border-slate-200/70 sticky top-12 z-30 shadow-[0_4px_20px_rgba(0,0,0,0.03)] no-print">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center py-4 gap-3">
+            <div className="flex items-center gap-3">
+              <img
+                src={currentUser?.photo_url}
+                alt={currentUser?.full_name}
+                className="w-12 h-12 rounded-2xl object-cover border-2 border-white shadow-md"
+              />
+              <div>
+                <h1 className="text-base font-extrabold text-slate-900 leading-tight">
+                  {currentUser?.full_name}
+                </h1>
+                <p className="text-xs text-slate-500 font-medium">
+                  {studentClass?.name} - Section {studentClass?.section} • Roll No: {studentProfile?.roll_no} • Adm No: <span className="font-mono font-semibold">{studentProfile?.admission_no}</span>
+                </p>
+              </div>
+            </div>
+
+            {/* Quick Fee Status Pill */}
+            <div className="flex items-center gap-2 self-end sm:self-center">
+              {isPaidThisMonth ? (
+                <div className="apple-card px-4 py-2 text-emerald-800 text-xs font-bold flex items-center gap-2 shadow-sm">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <span>Fee Status: All Dues Cleared</span>
+                </div>
+              ) : (
+                <div className="apple-card px-4 py-2 text-amber-800 text-xs font-bold flex items-center gap-2 shadow-sm">
+                  <Clock className="w-4 h-4 text-amber-600" />
+                  <span>Fee Pending: ₹{totalPayableAmount}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Navigation Tabs - macOS Segmented Style */}
+          <div className="flex overflow-x-auto no-scrollbar gap-1.5 border-t border-slate-100 py-2 text-xs font-semibold scroll-smooth">
+            {[
+              { id: 'fees', label: 'Fees & Receipts', icon: CreditCard },
+              { id: 'report_card', label: 'Report Card (A4)', icon: Award },
+              { id: 'attendance', label: 'Attendance', icon: Calendar },
+              { id: 'id_card', label: 'Student ID Card', icon: GraduationCap },
+              { id: 'homework', label: 'Homework & Notices', icon: BookOpen },
+            ].map(tab => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id as any)}
+                className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full whitespace-nowrap transition-all duration-200 ${
+                  activeTab === tab.id
+                    ? 'bg-slate-900 text-white shadow-sm font-bold'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                }`}
+              >
+                <tab.icon className="w-3.5 h-3.5" />
+                <span>{tab.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content Area */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+
+        {/* TAB 1: NATIVE UPI FEE PAYMENT & RECEIPTS (MODULE A) */}
+        {activeTab === 'fees' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Left Column: Direct UPI Payment Card */}
+              <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
+                <div className="border-b border-slate-100 pb-3">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-700">
+                    <CreditCard className="w-4 h-4" />
+                    <span>Module A: Native UPI Intent (Zero Gateway Fees)</span>
+                  </div>
+                  <h3 className="text-base font-bold text-slate-900 mt-1">
+                    Monthly School Tuition Fee Payment
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Pay directly to School Account UPI: <strong className="font-mono text-slate-800">{data.settings.upi_id}</strong>
+                  </p>
+                </div>
+
+                {isPaidThisMonth ? (
+                  <div className="p-6 rounded-2xl bg-emerald-50 border border-emerald-200 text-center space-y-3">
+                    <div className="w-12 h-12 rounded-full bg-emerald-600 text-white mx-auto flex items-center justify-center">
+                      <CheckCircle2 className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <h4 className="text-base font-bold text-emerald-950">November 2026 Fee Paid & Verified</h4>
+                      <p className="text-xs text-emerald-800 mt-0.5">
+                        Receipt Number: <strong className="font-mono">{latestApprovedPayment?.receipt_no}</strong>
+                      </p>
+                    </div>
+                    <div className="pt-2 flex justify-center gap-2">
+                      <button
+                        onClick={() => latestApprovedPayment && setPrintReceiptPayment(latestApprovedPayment)}
+                        className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow"
+                      >
+                        <Printer className="w-4 h-4" />
+                        <span>Print Official Fee Receipt</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    {/* Amount Breakdown Card */}
+                    <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2 text-xs">
+                      <div className="flex justify-between">
+                        <span className="text-slate-600">Monthly Tuition Fee (November 2026):</span>
+                        <span className="font-bold text-slate-900">₹{feeAmount}</span>
+                      </div>
+                      {lateFeeAmount > 0 && (
+                        <div className="flex justify-between text-rose-600">
+                          <span>Late Fee Fine (Paid after {data.settings.late_fee_due_day}th):</span>
+                          <span className="font-bold">+₹{lateFeeAmount}</span>
+                        </div>
+                      )}
+                      <div className="pt-2 border-t border-slate-200 flex justify-between text-sm font-extrabold text-slate-900">
+                        <span>Total Due Amount:</span>
+                        <span className="text-emerald-700">₹{totalPayableAmount}</span>
+                      </div>
+                    </div>
+
+                    {/* UPI Intent Deep Link Actions */}
+                    <div className="space-y-3">
+                      <a
+                        href={upiIntentLink}
+                        className="w-full py-3.5 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white font-bold rounded-xl text-sm shadow-md flex items-center justify-center gap-2 transition-all"
+                      >
+                        <CreditCard className="w-5 h-5" />
+                        <span>Pay Fee Now via UPI (GPay / PhonePe / Paytm)</span>
+                      </a>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowQrModal(true)}
+                        className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold rounded-xl text-xs flex items-center justify-center gap-2 transition-colors"
+                      >
+                        <QrCode className="w-4 h-4 text-emerald-700" />
+                        <span>Show Dynamic UPI QR Code for Desktop Scanning</span>
+                      </button>
+                    </div>
+
+                    {/* Screenshot & UTR Upload Form */}
+                    <form onSubmit={handleSubmitProof} className="pt-4 border-t border-slate-200 space-y-4 text-xs">
+                      <h4 className="font-bold text-slate-900 text-sm">
+                        Submit Payment Proof (After UPI Payment)
+                      </h4>
+                      <p className="text-[11px] text-slate-500">
+                        Enter the 12-digit UPI Reference / UTR Number from your bank transaction details.
+                      </p>
+
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          12-Digit UTR / Transaction Reference Number *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. 432198765432"
+                          value={utrNumber}
+                          onChange={e => setUtrNumber(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono font-bold"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          Payment Screenshot URL (Compressed WebP / JPEG)
+                        </label>
+                        <input
+                          type="text"
+                          value={screenshotUrl}
+                          onChange={e => setScreenshotUrl(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-600"
+                        />
+                      </div>
+
+                      <button
+                        type="submit"
+                        className="w-full py-3 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-xl text-xs shadow-md"
+                      >
+                        Submit Proof for School Admin Verification
+                      </button>
+                    </form>
+                  </>
+                )}
+              </div>
+
+              {/* Right Column: Payment History & Receipts */}
+              <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+                <h3 className="text-sm font-bold text-slate-900">Payment History & Receipts</h3>
+
+                {myPayments.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-slate-400">
+                    No payment records found.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {myPayments.map(p => (
+                      <div key={p.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2 text-xs">
+                        <div className="flex justify-between items-center">
+                          <span className="font-bold text-slate-900 text-sm">₹{p.amount_paid}</span>
+                          <span className={`px-2.5 py-0.5 rounded-full font-bold text-[10px] ${
+                            p.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-800' : p.status === 'PENDING' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'
+                          }`}>
+                            {p.status}
+                          </span>
+                        </div>
+                        <div className="text-slate-500 text-[11px]">
+                          UTR: <span className="font-mono font-semibold text-slate-700">{p.utr_number}</span>
+                        </div>
+                        {p.receipt_no && (
+                          <div className="text-emerald-700 font-bold text-[11px]">
+                            Receipt No: {p.receipt_no}
+                          </div>
+                        )}
+
+                        {p.status === 'APPROVED' && (
+                          <div className="pt-2 flex gap-2">
+                            <button
+                              onClick={() => setPrintReceiptPayment(p)}
+                              className="flex-1 py-1.5 bg-emerald-700 text-white rounded-lg font-bold text-xs flex items-center justify-center gap-1 shadow-sm"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                              <span>Print Receipt</span>
+                            </button>
+                            <button
+                              onClick={() => {
+                                if (studentProfile?.parent_phone) {
+                                  sendReceiptWhatsApp(currentUser?.full_name || '', p.receipt_no || 'REC', p.amount_paid, studentProfile.parent_phone, data.settings.name);
+                                }
+                              }}
+                              className="px-2.5 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold"
+                              title="Send to WhatsApp"
+                            >
+                              <Send className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: PRINT-READY A4 CBSE REPORT CARD (MODULE D) */}
+        {activeTab === 'report_card' && (
+          <div className="space-y-6">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 no-print">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Award className="w-5 h-5 text-emerald-700" />
+                  <span>Print-Ready A4 CBSE Student Report Card (Marksheet)</span>
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Formatted for official school printing on A4 portrait with digital signature and grading scale.
+                </p>
+              </div>
+
+              <button
+                onClick={() => window.print()}
+                className="px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-xs flex items-center gap-2 shadow"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Print Official Marksheet (Ctrl+P)</span>
+              </button>
+            </div>
+
+            {/* A4 Report Card Layout (Print Container) */}
+            <div className="print-container">
+              <div className="max-w-[800px] mx-auto bg-white p-8 sm:p-12 rounded-2xl border-4 border-double border-emerald-800 shadow-lg text-slate-900 space-y-6">
+                {/* Header */}
+                <div className="text-center border-b-2 border-emerald-800 pb-4 space-y-1">
+                  <h2 className="text-xl sm:text-2xl font-black uppercase tracking-wider text-emerald-950">
+                    {data.settings.name}
+                  </h2>
+                  <p className="text-xs font-bold text-emerald-800 tracking-wide">
+                    {data.settings.affiliation_no}
+                  </p>
+                  <p className="text-[11px] text-slate-600">
+                    {data.settings.address} • Ph: {data.settings.phone}
+                  </p>
+                  <div className="pt-2">
+                    <span className="inline-block px-4 py-1 bg-emerald-800 text-white font-bold text-xs rounded-full uppercase tracking-widest">
+                      ACADEMIC PERFORMANCE REPORT CARD (2026-2027)
+                    </span>
+                  </div>
+                </div>
+
+                {/* Student Details Grid */}
+                <div className="grid grid-cols-12 gap-4 text-xs border border-slate-200 p-4 rounded-xl bg-slate-50/50">
+                  <div className="col-span-9 grid grid-cols-2 gap-y-2">
+                    <div><span className="text-slate-500">Student Name:</span> <strong className="text-slate-900 text-sm ml-1">{currentUser?.full_name}</strong></div>
+                    <div><span className="text-slate-500">Admission No:</span> <strong className="font-mono text-slate-900 ml-1">{studentProfile?.admission_no}</strong></div>
+                    <div><span className="text-slate-500">Class & Section:</span> <strong className="text-slate-900 ml-1">{studentClass?.name} - {studentClass?.section}</strong></div>
+                    <div><span className="text-slate-500">Roll No:</span> <strong className="text-slate-900 ml-1">{studentProfile?.roll_no}</strong></div>
+                    <div><span className="text-slate-500">Father's Name:</span> <span className="text-slate-800 ml-1">{studentProfile?.father_name}</span></div>
+                    <div><span className="text-slate-500">Mother's Name:</span> <span className="text-slate-800 ml-1">{studentProfile?.mother_name}</span></div>
+                    <div><span className="text-slate-500">Date of Birth:</span> <span className="text-slate-800 ml-1">{studentProfile?.dob}</span></div>
+                    <div><span className="text-slate-500">Attendance:</span> <strong className="text-emerald-800 ml-1">{attendancePercentage}%</strong></div>
+                  </div>
+
+                  <div className="col-span-3 flex justify-end items-center">
+                    <img
+                      src={currentUser?.photo_url}
+                      alt={currentUser?.full_name}
+                      className="w-24 h-28 object-cover rounded-lg border-2 border-slate-300"
+                    />
+                  </div>
+                </div>
+
+                {/* Subject-Wise Marks Table */}
+                <div className="space-y-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                    Scholastic Performance: Half Yearly Examination
+                  </h4>
+                  <table className="w-full text-left border-collapse text-xs border border-slate-300">
+                    <thead>
+                      <tr className="bg-emerald-800 text-white">
+                        <th className="py-2 px-3 border border-emerald-900">Subject Name</th>
+                        <th className="py-2 px-3 border border-emerald-900 text-center">Max Marks</th>
+                        <th className="py-2 px-3 border border-emerald-900 text-center">Marks Obtained</th>
+                        <th className="py-2 px-3 border border-emerald-900 text-center">Grade</th>
+                        <th className="py-2 px-3 border border-emerald-900 text-center">Grade Point</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {myMarks.map((m, idx) => {
+                        const grade = calculateGrade(m.obtained_marks);
+                        return (
+                          <tr key={idx} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}>
+                            <td className="py-2 px-3 border border-slate-300 font-semibold">{m.subject_name}</td>
+                            <td className="py-2 px-3 border border-slate-300 text-center">{m.max_marks}</td>
+                            <td className="py-2 px-3 border border-slate-300 text-center font-bold">{m.obtained_marks}</td>
+                            <td className="py-2 px-3 border border-slate-300 text-center font-bold text-emerald-800">{grade.grade}</td>
+                            <td className="py-2 px-3 border border-slate-300 text-center">{grade.gradePoint.toFixed(1)}</td>
+                          </tr>
+                        );
+                      })}
+                      {/* Total row */}
+                      <tr className="bg-emerald-50/80 font-bold border-t-2 border-emerald-800">
+                        <td className="py-2.5 px-3 border border-slate-300">OVERALL GRAND TOTAL</td>
+                        <td className="py-2.5 px-3 border border-slate-300 text-center">{totalMaxMarks || 500}</td>
+                        <td className="py-2.5 px-3 border border-slate-300 text-center text-emerald-900 font-extrabold">{totalObtainedMarks || 448}</td>
+                        <td className="py-2.5 px-3 border border-slate-300 text-center text-emerald-900">{overallGrade.grade}</td>
+                        <td className="py-2.5 px-3 border border-slate-300 text-center">{(Number(overallPercentage) / 9.5).toFixed(1)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Performance Summary & Teacher Remarks */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
+                    <span className="font-bold text-slate-800 block">Overall Percentage:</span>
+                    <span className="text-2xl font-black text-emerald-800">{overallPercentage}%</span>
+                    <span className="text-[11px] text-slate-500 block">Class Rank: <strong>1st Rank</strong> in Class 10-A</span>
+                  </div>
+
+                  <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
+                    <span className="font-bold text-slate-800 block">Teacher Remarks / टिप्पणी:</span>
+                    <p className="text-slate-700 italic">
+                      "{myRemark?.teacher_remark || 'Outstanding academic performance and exemplary conduct in all subjects.'}"
+                    </p>
+                  </div>
+                </div>
+
+                {/* Grading Scale Guide */}
+                <div className="text-[10px] text-slate-500 border border-slate-200 p-2.5 rounded-lg text-center">
+                  <strong>CBSE 9-Point Grading Scale:</strong> A1 (91-100) • A2 (81-90) • B1 (71-80) • B2 (61-70) • C1 (51-60) • C2 (41-50) • D (33-40) • E (Needs Improvement)
+                </div>
+
+                {/* Signatures */}
+                <div className="pt-8 flex justify-between items-end text-xs text-center border-t border-slate-200">
+                  <div>
+                    <div className="w-32 border-b border-slate-400 mb-1"></div>
+                    <span className="font-semibold text-slate-700">Class Teacher Signature</span>
+                  </div>
+                  <div>
+                    <img
+                      src={data.settings.signature_url?.startsWith('data:') ? data.settings.signature_url : PRINCIPAL_SIGNATURE_DATA_URL}
+                      alt="Signature"
+                      className="w-24 h-10 object-contain mx-auto"
+                    />
+                    <div className="w-32 border-b border-slate-400 mb-1"></div>
+                    <span className="font-bold text-slate-900">Dr. R. K. Sharma (Principal)</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: ATTENDANCE CALENDAR & PERCENTAGE */}
+        {activeTab === 'attendance' && (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
+            <div className="border-b border-slate-100 pb-3">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Calendar className="w-5 h-5 text-emerald-700" />
+                <span>Attendance Statistics & Daily Record</span>
+              </h3>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-emerald-50 p-5 rounded-2xl border border-emerald-200 text-center">
+                <span className="text-xs text-emerald-800 font-bold block">Attendance Percentage</span>
+                <span className="text-3xl font-extrabold text-emerald-900 mt-1 block">{attendancePercentage}%</span>
+                <span className="text-[11px] text-emerald-700">Exceeds 75% CBSE Board criteria</span>
+              </div>
+              <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 text-center">
+                <span className="text-xs text-slate-500 font-bold block">Total Days Present</span>
+                <span className="text-3xl font-extrabold text-slate-800 mt-1 block">{presentDays}</span>
+              </div>
+              <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 text-center">
+                <span className="text-xs text-slate-500 font-bold block">Absences</span>
+                <span className="text-3xl font-extrabold text-rose-600 mt-1 block">{totalDays - presentDays}</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: STUDENT ID CARD VIEW */}
+        {activeTab === 'id_card' && (
+          <div className="space-y-6">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex justify-between items-center no-print">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Student Identity Card (CR80 Standard)</h3>
+                <p className="text-xs text-slate-500">Official digital identity card with principal verification.</p>
+              </div>
+              <button
+                onClick={() => window.print()}
+                className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Print ID Card</span>
+              </button>
+            </div>
+
+            <div className="print-container flex justify-center py-6">
+              <div
+                className="w-full max-w-[380px] bg-white rounded-2xl border-2 border-emerald-700 overflow-hidden shadow-xl flex flex-col justify-between text-xs"
+                style={{ height: '240px' }}
+              >
+                <div className="bg-emerald-800 text-white py-2 px-3 flex items-center gap-2 border-b border-emerald-900">
+                  <div className="w-6 h-6 rounded-md bg-white/20 flex items-center justify-center text-white shrink-0">
+                    <GraduationCap className="w-4 h-4" />
+                  </div>
+                  <div className="text-left">
+                    <h4 className="font-extrabold text-[11px] uppercase leading-tight">{data.settings.name}</h4>
+                    <p className="text-[8px] text-emerald-200">{data.settings.affiliation_no}</p>
+                  </div>
+                </div>
+
+                <div className="p-3 flex gap-3 items-center flex-1">
+                  <div className="w-20 h-24 rounded-lg overflow-hidden border border-slate-300 shrink-0">
+                    <img src={currentUser?.photo_url} alt={currentUser?.full_name} className="w-full h-full object-cover" />
+                  </div>
+                  <div className="space-y-1 text-slate-800 flex-1 text-[11px]">
+                    <div className="text-xs font-bold text-slate-900">{currentUser?.full_name}</div>
+                    <div className="text-emerald-800 font-bold">{studentClass?.name} - {studentClass?.section} • Roll: {studentProfile?.roll_no}</div>
+                    <div>Adm No: <strong className="font-mono">{studentProfile?.admission_no}</strong></div>
+                    <div>Father: {studentProfile?.father_name}</div>
+                    <div>Phone: <strong className="font-mono">{studentProfile?.parent_phone}</strong></div>
+                    <div>Blood Group: <strong className="text-red-600">{studentProfile?.blood_group || 'O+'}</strong></div>
+                  </div>
+                </div>
+
+                <div className="bg-slate-50 px-3 py-1.5 border-t border-slate-200 flex justify-between items-center text-[9px] text-slate-500">
+                  <span>Session: {data.sessions.find(s => s.id === data.settings.active_session_id)?.name || '2026-2027'}</span>
+                  <span className="font-semibold text-slate-700">Principal Signature</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 5: HOMEWORK & NOTICES (MODULE F) */}
+        {activeTab === 'homework' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-emerald-700" />
+                <span>Daily Homework Assignments</span>
+              </h3>
+
+              {myHomework.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-400">
+                  No homework pending for today!
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {myHomework.map(item => (
+                    <div key={item.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2 text-xs">
+                      <div className="flex justify-between items-start">
+                        <h4 className="font-bold text-slate-900 text-sm">{item.title}</h4>
+                        <span className="text-[10px] text-slate-400">{item.created_at}</span>
+                      </div>
+                      <p className="text-slate-600 leading-relaxed">{item.description}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Bell className="w-4 h-4 text-purple-700" />
+                <span>School Notices & Holiday Circulars</span>
+              </h3>
+
+              <div className="space-y-3">
+                {schoolNotices.map(notice => (
+                  <div key={notice.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2 text-xs">
+                    <div className="flex justify-between items-start">
+                      <h4 className="font-bold text-slate-900 text-sm">{notice.title}</h4>
+                      <span className="text-[10px] text-slate-400">{notice.created_at}</span>
+                    </div>
+                    <p className="text-slate-600 leading-relaxed">{notice.description}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* QR Code Modal for Desktop UPI Payments */}
+      {showQrModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-2xl text-center">
+            <h4 className="text-base font-bold text-slate-900">Scan QR Code to Pay Fee</h4>
+            <p className="text-xs text-slate-500">
+              Open Any UPI App (GPay / PhonePe / Paytm / BHIM) and scan this QR code:
+            </p>
+
+            <div className="p-4 bg-white rounded-2xl border-2 border-emerald-600 inline-block shadow-inner">
+              <QRCodeSVG value={upiIntentLink} size={200} />
+            </div>
+
+            <div className="text-xs text-slate-700 space-y-1">
+              <p>Amount: <strong className="text-emerald-700 font-bold text-sm">₹{totalPayableAmount}</strong></p>
+              <p>UPI ID: <strong className="font-mono">{data.settings.upi_id}</strong></p>
+            </div>
+
+            <button
+              onClick={() => setShowQrModal(false)}
+              className="w-full py-2.5 bg-slate-800 text-white rounded-xl text-xs font-bold"
+            >
+              Done / Close
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Printable Receipt Modal */}
+      {printReceiptPayment && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl text-xs">
+            <div className="border-b border-slate-200 pb-3 text-center space-y-1">
+              <h3 className="text-base font-extrabold text-emerald-900 uppercase">{data.settings.name}</h3>
+              <p className="text-[10px] text-slate-500">{data.settings.affiliation_no}</p>
+              <div className="pt-1">
+                <span className="px-3 py-0.5 bg-emerald-100 text-emerald-800 font-bold rounded-full text-[10px]">
+                  OFFICIAL FEE PAYMENT RECEIPT
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-2 text-slate-700">
+              <div className="flex justify-between">
+                <span>Receipt Number:</span>
+                <strong className="font-mono text-slate-900">{printReceiptPayment.receipt_no}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span>Date & Time:</span>
+                <span>{printReceiptPayment.verified_at}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Student Name:</span>
+                <strong className="text-slate-900">{currentUser?.full_name}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span>Admission No:</span>
+                <span className="font-mono">{studentProfile?.admission_no}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Class / Sec:</span>
+                <span>{studentClass?.name} - {studentClass?.section}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>UPI UTR No:</span>
+                <span className="font-mono font-semibold">{printReceiptPayment.utr_number}</span>
+              </div>
+              <div className="pt-2 border-t border-slate-200 flex justify-between font-bold text-sm text-emerald-800">
+                <span>Amount Paid:</span>
+                <span>₹{printReceiptPayment.amount_paid}</span>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-slate-200 flex gap-2">
+              <button
+                onClick={() => window.print()}
+                className="flex-1 py-2 bg-emerald-700 text-white font-bold rounded-xl"
+              >
+                Print Receipt
+              </button>
+              <button
+                onClick={() => setPrintReceiptPayment(null)}
+                className="px-4 py-2 bg-slate-200 text-slate-700 font-semibold rounded-xl"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

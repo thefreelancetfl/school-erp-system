@@ -1,0 +1,2 @@
+// Vector SVG Digital Signature for Principal
+export const PRINCIPAL_SIGNATURE_DATA_URL = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 70" width="240" height="70"><path d="M15,48 C35,20 48,15 65,30 C78,42 90,60 105,32 C115,15 130,22 145,45 C155,58 175,30 190,38 C205,45 210,35 225,42 M40,42 Q75,44 140,43 M80,25 Q110,65 115,62 M160,35 Q180,60 215,50" stroke="%231e3a8a" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
