@@ -330,7 +330,7 @@ export const initialSeed: DatabaseState = {
       class_id: 'cls_10a',
       session_id: 'session_2026_2027',
       title: 'Monthly Tuition Fee (November 2026)',
-      amount: 2400.0,
+      amount: 2450.0,
       due_date: '2026-11-10'
     },
     {

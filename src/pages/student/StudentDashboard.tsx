@@ -320,15 +320,20 @@ export const StudentDashboard: React.FC = () => {
                     <span className="font-semibold text-slate-900">₹{150 * selectedMonthsCount}</span>
                   </div>
 
+                  <div className="flex justify-between text-slate-600 pt-1 border-t border-slate-200/60">
+                    <span>फीस उप-योग ({selectedMonthsCount} माह):</span>
+                    <span className="font-bold text-slate-900">₹{subtotalFee}</span>
+                  </div>
+
                   {lateFeeAmount > 0 ? (
                     <div className="flex justify-between text-rose-600 font-semibold">
-                      <span>विलंब शुल्क / Late Fine ({dueDateDay} तारीख के बाद):</span>
+                      <span>विलंब शुल्क / Late Fine ({dueDateDay} तारीख के बाद भुगतान):</span>
                       <span>+₹{lateFeeAmount}</span>
                     </div>
                   ) : (
                     <div className="flex justify-between text-emerald-700 text-[11px] font-medium">
-                      <span>विलंब शुल्क: ₹0 (यदि {dueDateDay} दिसंबर से पूर्व जमा हो)</span>
-                      <span className="font-bold">सूट</span>
+                      <span>विलंब शुल्क: ₹0 (समय पर भुगतान)</span>
+                      <span className="font-bold">छूट</span>
                     </div>
                   )}
 
