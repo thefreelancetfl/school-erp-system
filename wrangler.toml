@@ -5,13 +5,8 @@ pages_build_output_dir = "dist"
 # Cloudflare D1 Database Binding
 [[d1_databases]]
 binding = "DB"
-database_name = "school-erp-d1"
-database_id = "your-cloudflare-d1-database-uuid"
-
-# Cloudflare R2 Bucket Binding
-[[r2_buckets]]
-binding = "STORAGE_BUCKET"
-bucket_name = "school-erp-storage"
+database_name = "school-erp-db"
+database_id = "00f54ea8-e887-4f28-b363-6f4dbdd53891"
 
 [vars]
 ENVIRONMENT = "production"
