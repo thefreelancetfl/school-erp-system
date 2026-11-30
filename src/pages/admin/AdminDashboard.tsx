@@ -1512,7 +1512,7 @@ export const AdminDashboard: React.FC = () => {
                   className="px-3.5 py-2 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>+ नया शुल्क मद जोड़ें</span>
+                  <span>नया शुल्क मद जोड़ें</span>
                 </button>
               </div>
 

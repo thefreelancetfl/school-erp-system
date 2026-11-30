@@ -36,9 +36,13 @@ const translations: Record<Language, Record<string, string>> = {
     // Student Dashboard Tabs
     'tab_fees': 'Fees & Receipts',
     'tab_report': 'Report Card (A4)',
+    'tab_report_card': 'Report Card (A4)',
     'tab_attendance': 'Attendance',
     'tab_idcard': 'Student ID Card',
+    'tab_id_card': 'Student ID Card',
     'tab_remarks': 'Teacher Remarks',
+    'fee_status_paid': 'Fee Status: All Dues Cleared',
+    'fee_status_due': 'Fee Pending',
 
     // Teacher Dashboard Tabs
     'tab_teacher_gps': 'My GPS Attendance',
@@ -115,9 +119,13 @@ const translations: Record<Language, Record<string, string>> = {
     // Student Dashboard Tabs
     'tab_fees': 'फीस एवं रसीदें',
     'tab_report': 'प्रगति पत्र (Report Card)',
+    'tab_report_card': 'प्रगति पत्र (A4 रिपोर्ट कार्ड)',
     'tab_attendance': 'उपस्थिति',
     'tab_idcard': 'पहचान पत्र (ID Card)',
+    'tab_id_card': 'पहचान पत्र (ID Card)',
     'tab_remarks': 'शिक्षक रिमार्क्स',
+    'fee_status_paid': 'फीस स्थिति: समस्त देय चुकता',
+    'fee_status_due': 'बकाया फीस',
 
     // Teacher Dashboard Tabs
     'tab_teacher_gps': 'मेरी GPS उपस्थिति',
