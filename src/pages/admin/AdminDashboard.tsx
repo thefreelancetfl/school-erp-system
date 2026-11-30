@@ -42,6 +42,7 @@ import {
 import { getCurrentCoordinates, calculateDistanceMeters } from '../../utils/geo';
 import { sendFeeReminder, sendReceiptWhatsApp, openWhatsApp } from '../../utils/whatsapp';
 import { calculateTeacherSalary } from '../../utils/salary';
+import { StudentIDCard } from '../../components/common/StudentIDCard';
 
 export const AdminDashboard: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'overview' | 'settings' | 'sessions' | 'teachers' | 'students' | 'classes' | 'fees' | 'payroll' | 'idcards' | 'notices'>('overview');
@@ -66,6 +67,7 @@ export const AdminDashboard: React.FC = () => {
   // Class filter for students / fees / id cards
   const [selectedClassFilter, setSelectedClassFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
+  const [batchCardOrientation, setBatchCardOrientation] = useState<'portrait' | 'landscape'>('portrait');
 
   // New Teacher modal
   const [showNewTeacherModal, setShowNewTeacherModal] = useState(false);
@@ -1384,19 +1386,45 @@ export const AdminDashboard: React.FC = () => {
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                 <div>
                   <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                    <Printer className="w-4 h-4 text-emerald-600" />
-                    <span>Batch Student ID Card Generator (CR80 Standard on A4)</span>
+                    <Printer className="w-5 h-5 text-emerald-800" />
+                    <span>Batch Student ID Card Generator (CR80 PVC Standard)</span>
                   </h3>
-                  <p className="text-xs text-slate-500">
-                    Arranged 8 cards per A4 page with School Logo, Student Photo, QR code & Principal Signature.
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Official authentic ID cards with Guilloche security textures, hologram foil, QR verification, and orientation options.
                   </p>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {/* Orientation Switcher for Batch Print */}
+                  <div className="flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setBatchCardOrientation('portrait')}
+                      className={`px-3 py-1 rounded-lg transition-all ${
+                        batchCardOrientation === 'portrait'
+                          ? 'bg-white text-emerald-800 shadow-xs'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      खड़ा (Portrait)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBatchCardOrientation('landscape')}
+                      className={`px-3 py-1 rounded-lg transition-all ${
+                        batchCardOrientation === 'landscape'
+                          ? 'bg-white text-emerald-800 shadow-xs'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      पड़ा (Landscape)
+                    </button>
+                  </div>
+
                   <select
                     value={selectedClassFilter}
                     onChange={e => setSelectedClassFilter(e.target.value)}
-                    className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs bg-white"
+                    className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs bg-white font-semibold"
                   >
                     <option value="all">All Classes</option>
                     {data.classes.map(c => (
@@ -1406,7 +1434,7 @@ export const AdminDashboard: React.FC = () => {
 
                   <button
                     onClick={() => window.print()}
-                    className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow"
+                    className="px-4 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all"
                   >
                     <Printer className="w-4 h-4" />
                     <span>Print Batch ID Cards (Ctrl+P)</span>
@@ -1417,7 +1445,11 @@ export const AdminDashboard: React.FC = () => {
 
             {/* Printable ID Cards Grid (Print Container) */}
             <div className="print-container">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-6">
+              <div className={`grid gap-6 ${
+                batchCardOrientation === 'portrait'
+                  ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3'
+                  : 'grid-cols-1 sm:grid-cols-2'
+              }`}>
                 {students
                   .filter(s => {
                     const prof = data.studentsProfile[s.id];
@@ -1427,67 +1459,18 @@ export const AdminDashboard: React.FC = () => {
                   .map(s => {
                     const prof = data.studentsProfile[s.id];
                     const cls = data.classes.find(c => c.id === prof?.class_id);
+                    if (!prof) return null;
 
                     return (
-                      <div
-                        key={s.id}
-                        className="w-full max-w-[400px] mx-auto bg-white rounded-2xl border-2 border-emerald-700 overflow-hidden shadow-md flex flex-col justify-between text-[11px] leading-tight"
-                        style={{ height: '240px' }}
-                      >
-                        {/* ID Card Header */}
-                        <div className="bg-emerald-800 text-white py-2 px-3 flex items-center justify-between border-b border-emerald-900">
-                          <div className="flex items-center gap-2">
-                            <div className="w-6 h-6 rounded-md bg-white/20 flex items-center justify-center text-white shrink-0">
-                              <GraduationCap className="w-4 h-4" />
-                            </div>
-                            <div className="text-left">
-                              <h4 className="font-extrabold text-[11px] uppercase tracking-wide leading-tight">
-                                {data.settings.name}
-                              </h4>
-                              <p className="text-[8px] text-emerald-200">
-                                {data.settings.affiliation_no}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* ID Card Body */}
-                        <div className="p-3 flex gap-3 items-center flex-1">
-                          <div className="w-20 h-24 rounded-lg overflow-hidden border border-slate-300 shrink-0 bg-slate-100">
-                            <img
-                              src={s.photo_url}
-                              alt={s.full_name}
-                              className="w-full h-full object-cover"
-                            />
-                          </div>
-
-                          <div className="space-y-1 text-slate-800 flex-1">
-                            <div className="text-xs font-bold text-slate-900 leading-none pb-0.5">
-                              {s.full_name}
-                            </div>
-                            <div className="text-[10px] text-emerald-800 font-bold">
-                              CLASS: {cls?.name} - {cls?.section} • ROLL: {prof?.roll_no}
-                            </div>
-                            <div className="text-[10px] text-slate-600">
-                              Adm No: <strong className="font-mono text-slate-900">{prof?.admission_no}</strong>
-                            </div>
-                            <div className="text-[10px] text-slate-600">
-                              Father: {prof?.father_name}
-                            </div>
-                            <div className="text-[10px] text-slate-600">
-                              Emergency: <strong className="font-mono">{prof?.parent_phone}</strong>
-                            </div>
-                            <div className="text-[10px] text-slate-600">
-                              Blood Group: <strong className="text-red-600">{prof?.blood_group || 'O+'}</strong>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* ID Card Footer */}
-                        <div className="bg-slate-50 px-3 py-1.5 border-t border-slate-200 flex justify-between items-center text-[9px] text-slate-500">
-                          <span>Session: {data.sessions.find(ses => ses.id === data.settings.active_session_id)?.name || '2026-2027'}</span>
-                          <span className="font-semibold text-slate-700">Principal Signature</span>
-                        </div>
+                      <div key={s.id} className="flex justify-center">
+                        <StudentIDCard
+                          student={s}
+                          profile={prof}
+                          studentClass={cls}
+                          settings={data.settings}
+                          sessionName={data.sessions.find(ses => ses.id === data.settings.active_session_id)?.name || '2026-2027'}
+                          orientation={batchCardOrientation}
+                        />
                       </div>
                     );
                   })}

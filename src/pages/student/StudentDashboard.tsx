@@ -26,6 +26,7 @@ import { buildUpiIntentLink } from '../../utils/upi';
 import { calculateGrade } from '../../utils/grades';
 import { sendReceiptWhatsApp } from '../../utils/whatsapp';
 import { PRINCIPAL_SIGNATURE_DATA_URL } from '../../assets/signature';
+import { StudentIDCard } from '../../components/common/StudentIDCard';
 
 export const StudentDashboard: React.FC = () => {
   const { currentUser } = useAuth();
@@ -553,54 +554,36 @@ export const StudentDashboard: React.FC = () => {
         {/* TAB 4: STUDENT ID CARD VIEW */}
         {activeTab === 'id_card' && (
           <div className="space-y-6">
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex justify-between items-center no-print">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 no-print">
               <div>
-                <h3 className="text-base font-bold text-slate-900">Student Identity Card (CR80 Standard)</h3>
-                <p className="text-xs text-slate-500">Official digital identity card with principal verification.</p>
+                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <GraduationCap className="w-5 h-5 text-emerald-800" />
+                  <span>Student Identity Card (CR80 PVC Standard)</span>
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Official verifiable digital student identity card with anti-counterfeiting texture, hologram and orientation options.
+                </p>
               </div>
               <button
                 onClick={() => window.print()}
-                className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"
+                className="px-5 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-md transition-all shrink-0"
               >
                 <Printer className="w-4 h-4" />
                 <span>Print ID Card</span>
               </button>
             </div>
 
-            <div className="print-container flex justify-center py-6">
-              <div
-                className="w-full max-w-[380px] bg-white rounded-2xl border-2 border-emerald-700 overflow-hidden shadow-xl flex flex-col justify-between text-xs"
-                style={{ height: '240px' }}
-              >
-                <div className="bg-emerald-800 text-white py-2 px-3 flex items-center gap-2 border-b border-emerald-900">
-                  <div className="w-6 h-6 rounded-md bg-white/20 flex items-center justify-center text-white shrink-0">
-                    <GraduationCap className="w-4 h-4" />
-                  </div>
-                  <div className="text-left">
-                    <h4 className="font-extrabold text-[11px] uppercase leading-tight">{data.settings.name}</h4>
-                    <p className="text-[8px] text-emerald-200">{data.settings.affiliation_no}</p>
-                  </div>
-                </div>
-
-                <div className="p-3 flex gap-3 items-center flex-1">
-                  <div className="w-20 h-24 rounded-lg overflow-hidden border border-slate-300 shrink-0">
-                    <img src={currentUser?.photo_url} alt={currentUser?.full_name} className="w-full h-full object-cover" />
-                  </div>
-                  <div className="space-y-1 text-slate-800 flex-1 text-[11px]">
-                    <div className="text-xs font-bold text-slate-900">{currentUser?.full_name}</div>
-                    <div className="text-emerald-800 font-bold">{studentClass?.name} - {studentClass?.section} • Roll: {studentProfile?.roll_no}</div>
-                    <div>Adm No: <strong className="font-mono">{studentProfile?.admission_no}</strong></div>
-                    <div>Father: {studentProfile?.father_name}</div>
-                    <div>Phone: <strong className="font-mono">{studentProfile?.parent_phone}</strong></div>
-                    <div>Blood Group: <strong className="text-red-600">{studentProfile?.blood_group || 'O+'}</strong></div>
-                  </div>
-                </div>
-
-                <div className="bg-slate-50 px-3 py-1.5 border-t border-slate-200 flex justify-between items-center text-[9px] text-slate-500">
-                  <span>Session: {data.sessions.find(s => s.id === data.settings.active_session_id)?.name || '2026-2027'}</span>
-                  <span className="font-semibold text-slate-700">Principal Signature</span>
-                </div>
-              </div>
+            <div className="flex justify-center py-4">
+              {currentUser && studentProfile && (
+                <StudentIDCard
+                  student={currentUser}
+                  profile={studentProfile}
+                  studentClass={studentClass}
+                  settings={data.settings}
+                  sessionName={data.sessions.find(s => s.id === data.settings.active_session_id)?.name || '2026-2027'}
+                  orientation="portrait"
+                />
+              )}
             </div>
           </div>
         )}
