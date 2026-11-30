@@ -22,6 +22,7 @@ export interface SchoolSettings {
   late_fee_amount: number;
   late_fee_due_day: number;
   active_session_id: string;
+  id_card_orientation?: 'portrait' | 'landscape';
 }
 
 export interface Session {

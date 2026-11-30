@@ -387,8 +387,8 @@ export const TeacherDashboard: React.FC = () => {
             )}
           </div>
 
-          {/* Navigation Tabs - macOS Segmented Style */}
-          <div className="flex overflow-x-auto no-scrollbar gap-1.5 border-t border-slate-100 py-2 text-xs font-semibold scroll-smooth">
+          {/* Navigation Tabs - macOS Segmented Style (Desktop) */}
+          <div className="hidden md:flex overflow-x-auto no-scrollbar gap-1.5 border-t border-slate-100 py-2 text-xs font-semibold scroll-smooth">
             {[
               { id: 'attendance', label: 'My GPS Attendance', icon: MapPin },
               { id: 'student_att', label: 'Class Attendance', icon: Users },
@@ -414,7 +414,7 @@ export const TeacherDashboard: React.FC = () => {
       </div>
 
       {/* Main Container */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-28 md:pb-12 space-y-6">
 
         {/* TAB 1: GPS GEOFENCING & LIVE CAMERA ATTENDANCE + SALARY */}
         {activeTab === 'attendance' && (
@@ -1021,6 +1021,37 @@ export const TeacherDashboard: React.FC = () => {
             </div>
           </div>
         )}
+      </div>
+
+      {/* Mobile Fixed Bottom Navigation Bar for Teachers */}
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-2xl border-t border-slate-200/90 shadow-[0_-4px_25px_rgba(0,0,0,0.08)] px-2 py-1.5 flex justify-around items-center no-print">
+        {[
+          { id: 'attendance', label: 'GPS Punch', icon: MapPin },
+          { id: 'student_att', label: 'Students', icon: Users },
+          { id: 'marks', label: 'Marks', icon: Award },
+          { id: 'fee_collection', label: 'Fees', icon: Upload },
+          { id: 'homework', label: 'Homework', icon: BookOpen },
+        ].map(tab => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => {
+                setActiveTab(tab.id as any);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-2xl transition-all duration-200 relative min-w-[56px] ${
+                isActive ? 'text-blue-700 font-bold' : 'text-slate-400 hover:text-slate-600'
+              }`}
+            >
+              <tab.icon className={`w-5 h-5 transition-transform ${isActive ? 'scale-110 stroke-[2.5]' : 'stroke-[1.8]'}`} />
+              <span className="text-[10px] mt-0.5 tracking-tight">{tab.label}</span>
+              {isActive && (
+                <span className="w-1.5 h-1.5 rounded-full bg-blue-600 mt-0.5" />
+              )}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

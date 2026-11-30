@@ -60,7 +60,8 @@ export const initialSeed: DatabaseState = {
     geofence_radius_m: 100,
     late_fee_amount: 50.0,
     late_fee_due_day: 10,
-    active_session_id: 'session_2026_2027'
+    active_session_id: 'session_2026_2027',
+    id_card_orientation: 'portrait'
   },
   sessions: [
     {

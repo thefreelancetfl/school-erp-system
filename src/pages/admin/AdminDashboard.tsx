@@ -676,6 +676,21 @@ export const AdminDashboard: React.FC = () => {
                     />
                     <p className="text-[10px] text-slate-500 mt-1">e.g. 10th of every month.</p>
                   </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Student ID Card Format (आईडी कार्ड ओरिएंटेशन)
+                    </label>
+                    <select
+                      value={settingsForm.id_card_orientation || 'landscape'}
+                      onChange={e => setSettingsForm({ ...settingsForm, id_card_orientation: e.target.value as any })}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white font-bold text-emerald-900 focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                    >
+                      <option value="landscape">💳 पड़ा / क्षैतिज (Landscape - 86mm × 54mm)</option>
+                      <option value="portrait">📱 खड़ा / लंबवत (Portrait - 54mm × 86mm)</option>
+                    </select>
+                    <p className="text-[10px] text-slate-500 mt-1">छात्रों को यही लेआउट दिखेगा और प्रिंट होगा।</p>
+                  </div>
                 </div>
               </div>
 
@@ -1399,7 +1414,11 @@ export const AdminDashboard: React.FC = () => {
                   <div className="flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs font-bold">
                     <button
                       type="button"
-                      onClick={() => setBatchCardOrientation('portrait')}
+                      onClick={() => {
+                        setBatchCardOrientation('portrait');
+                        db.updateSettings({ id_card_orientation: 'portrait' });
+                        setData({ ...db.getState() });
+                      }}
                       className={`px-3 py-1 rounded-lg transition-all ${
                         batchCardOrientation === 'portrait'
                           ? 'bg-white text-emerald-800 shadow-xs'
@@ -1410,7 +1429,11 @@ export const AdminDashboard: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setBatchCardOrientation('landscape')}
+                      onClick={() => {
+                        setBatchCardOrientation('landscape');
+                        db.updateSettings({ id_card_orientation: 'landscape' });
+                        setData({ ...db.getState() });
+                      }}
                       className={`px-3 py-1 rounded-lg transition-all ${
                         batchCardOrientation === 'landscape'
                           ? 'bg-white text-emerald-800 shadow-xs'
@@ -1593,6 +1616,44 @@ export const AdminDashboard: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Mobile Fixed Bottom Navigation Bar for Admin */}
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-2xl border-t border-slate-200/90 shadow-[0_-4px_25px_rgba(0,0,0,0.08)] px-2 py-1.5 flex justify-around items-center no-print">
+        {[
+          { id: 'overview', label: 'Overview', icon: Sparkles },
+          { id: 'fees', label: 'Fees', icon: CreditCard, badge: pendingPayments.length },
+          { id: 'payroll', label: 'Payroll', icon: DollarSign },
+          { id: 'idcards', label: 'ID Cards', icon: Printer },
+          { id: 'settings', label: 'Settings', icon: Building },
+        ].map(tab => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => {
+                setActiveTab(tab.id as any);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-2xl transition-all duration-200 relative min-w-[56px] ${
+                isActive ? 'text-purple-700 font-bold' : 'text-slate-400 hover:text-slate-600'
+              }`}
+            >
+              <div className="relative">
+                <tab.icon className={`w-5 h-5 transition-transform ${isActive ? 'scale-110 stroke-[2.5]' : 'stroke-[1.8]'}`} />
+                {tab.badge !== undefined && tab.badge > 0 && (
+                  <span className="absolute -top-1 -right-2 px-1 py-0.2 bg-rose-500 text-white rounded-full text-[9px] font-bold">
+                    {tab.badge}
+                  </span>
+                )}
+              </div>
+              <span className="text-[10px] mt-0.5 tracking-tight">{tab.label}</span>
+              {isActive && (
+                <span className="w-1.5 h-1.5 rounded-full bg-purple-600 mt-0.5" />
+              )}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 };

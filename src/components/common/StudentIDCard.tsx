@@ -27,9 +27,11 @@ export interface StudentIDCardProps {
     affiliation_no: string;
     address?: string;
     phone?: string;
+    id_card_orientation?: 'portrait' | 'landscape';
   };
   sessionName?: string;
   orientation?: 'portrait' | 'landscape';
+  showControls?: boolean;
 }
 
 export const StudentIDCard: React.FC<StudentIDCardProps> = ({
@@ -38,9 +40,12 @@ export const StudentIDCard: React.FC<StudentIDCardProps> = ({
   studentClass,
   settings,
   sessionName = '2026-2027',
-  orientation: initialOrientation = 'portrait'
+  orientation: propOrientation,
+  showControls = false
 }) => {
-  const [orientation, setOrientation] = useState<'portrait' | 'landscape'>(initialOrientation);
+  const activeOrientation = propOrientation || settings.id_card_orientation || 'portrait';
+  const [internalOrientation, setInternalOrientation] = useState<'portrait' | 'landscape'>(activeOrientation);
+  const orientation = showControls ? internalOrientation : activeOrientation;
   const [imgError, setImgError] = useState(false);
 
   // Fallback high-contrast student avatar SVG
@@ -50,50 +55,50 @@ export const StudentIDCard: React.FC<StudentIDCardProps> = ({
 
   return (
     <div className="w-full flex flex-col items-center">
-      {/* Interactive Orientation Switcher - "खड़ा (Portrait)" या "पड़ा (Landscape)" */}
-      <div className="no-print flex items-center justify-center gap-2 mb-6 p-1.5 bg-slate-100/90 backdrop-blur rounded-2xl border border-slate-200/80 shadow-inner">
-        <button
-          type="button"
-          onClick={() => setOrientation('portrait')}
-          className={`flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold transition-all duration-200 ${
-            orientation === 'portrait'
-              ? 'bg-white text-emerald-800 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/50'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          {/* Vertical Card Icon */}
-          <div className="w-3.5 h-5 rounded-[3px] border-2 border-current flex flex-col items-center justify-between p-0.5">
-            <div className="w-1.5 h-0.5 bg-current rounded-full" />
-            <div className="w-2 h-2 rounded-full border border-current" />
-          </div>
-          <span>खड़ा (Portrait)</span>
-        </button>
+      {/* Admin-only Orientation Switcher */}
+      {showControls && (
+        <div className="no-print flex items-center justify-center gap-2 mb-6 p-1.5 bg-slate-100/90 backdrop-blur rounded-2xl border border-slate-200/80 shadow-inner">
+          <button
+            type="button"
+            onClick={() => setInternalOrientation('portrait')}
+            className={`flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold transition-all duration-200 ${
+              orientation === 'portrait'
+                ? 'bg-white text-emerald-800 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/50'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <div className="w-3.5 h-5 rounded-[3px] border-2 border-current flex flex-col items-center justify-between p-0.5">
+              <div className="w-1.5 h-0.5 bg-current rounded-full" />
+              <div className="w-2 h-2 rounded-full border border-current" />
+            </div>
+            <span>खड़ा (Portrait)</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setOrientation('landscape')}
-          className={`flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold transition-all duration-200 ${
-            orientation === 'landscape'
-              ? 'bg-white text-emerald-800 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/50'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          {/* Horizontal Card Icon */}
-          <div className="w-5 h-3.5 rounded-[3px] border-2 border-current flex items-center justify-between p-0.5">
-            <div className="w-2 h-2 rounded-full border border-current" />
-            <div className="w-1.5 h-1.5 bg-current/40 rounded-sm" />
-          </div>
-          <span>पड़ा (Landscape)</span>
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={() => setInternalOrientation('landscape')}
+            className={`flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold transition-all duration-200 ${
+              orientation === 'landscape'
+                ? 'bg-white text-emerald-800 shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-slate-200/50'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <div className="w-5 h-3.5 rounded-[3px] border-2 border-current flex items-center justify-between p-0.5">
+              <div className="w-2 h-2 rounded-full border border-current" />
+              <div className="w-1.5 h-1.5 bg-current/40 rounded-sm" />
+            </div>
+            <span>पड़ा (Landscape)</span>
+          </button>
+        </div>
+      )}
 
       {/* ===================================================================== */}
       {/* 1. PORTRAIT / खड़ा ORIENTATION (CR80 Vertical - 54mm x 86mm ratio) */}
       {/* ===================================================================== */}
       {orientation === 'portrait' ? (
         <div 
-          className="print-container relative w-full max-w-[340px] rounded-3xl bg-white border-2 border-emerald-900/90 shadow-[0_20px_50px_rgba(4,120,87,0.18),0_2px_8px_rgba(0,0,0,0.06)] overflow-hidden select-none transition-all flex flex-col justify-between"
-          style={{ minHeight: '520px' }}
+          className="print-container relative w-full max-w-[285px] rounded-3xl bg-white border-2 border-emerald-900/90 shadow-[0_16px_40px_rgba(4,120,87,0.15),0_2px_8px_rgba(0,0,0,0.06)] overflow-hidden select-none transition-all flex flex-col justify-between"
+          style={{ height: '450px' }}
         >
           {/* Realistic Lanyard Slot / Punch Hole at Top */}
           <div className="pt-2 pb-1 bg-gradient-to-b from-emerald-950 via-emerald-900 to-emerald-900 flex justify-center items-center">

@@ -16,7 +16,10 @@ import {
   ShieldCheck,
   FileText,
   User,
-  Sparkles
+  Sparkles,
+  Upload,
+  Image as ImageIcon,
+  Check
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useAuth } from '../../context/AuthContext';
@@ -38,14 +41,21 @@ export const StudentDashboard: React.FC = () => {
   const studentProfile = currentUser ? data.studentsProfile[currentUser.id] : null;
   const studentClass = studentProfile ? data.classes.find(c => c.id === studentProfile.class_id) : null;
 
-  // Fee state
-  const feeStructure = studentClass ? (data.feeStructures.find(f => f.class_id === studentClass.id) || data.feeStructures[0]) : data.feeStructures[0];
-  const feeAmount = feeStructure ? feeStructure.amount : 2400;
+  // Fee state & Advance payment options
+  const [selectedMonthsCount, setSelectedMonthsCount] = useState<number>(1);
+  const [selectedPeriodName, setSelectedPeriodName] = useState<string>('December 2026 (Current Due)');
 
-  // Check if today is past late fee due day (e.g. 10th)
+  const feeStructure = studentClass ? (data.feeStructures.find(f => f.class_id === studentClass.id) || data.feeStructures[0]) : data.feeStructures[0];
+  const baseMonthlyFee = feeStructure ? feeStructure.amount : 2450;
+
+  // Due date is standard 10th of every month
+  const dueDateDay = data.settings.late_fee_due_day || 10;
   const currentDay = new Date().getDate();
-  const lateFeeAmount = currentDay > data.settings.late_fee_due_day ? data.settings.late_fee_amount : 0;
-  const totalPayableAmount = feeAmount + lateFeeAmount;
+  const isPastDueDay = currentDay > dueDateDay;
+  const lateFeeAmount = isPastDueDay ? (data.settings.late_fee_amount || 50) : 0;
+  
+  const subtotalFee = baseMonthlyFee * selectedMonthsCount;
+  const totalPayableAmount = subtotalFee + lateFeeAmount;
 
   // Payment form state
   const [utrNumber, setUtrNumber] = useState('');
@@ -53,10 +63,23 @@ export const StudentDashboard: React.FC = () => {
   const [showQrModal, setShowQrModal] = useState(false);
   const [printReceiptPayment, setPrintReceiptPayment] = useState<FeePayment | null>(null);
 
+  // File upload handler for screenshot
+  const handleScreenshotFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setScreenshotUrl(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
   // Student's payments
   const myPayments = currentUser ? data.feePayments.filter(p => p.student_id === currentUser.id) : [];
   const latestApprovedPayment = myPayments.find(p => p.status === 'APPROVED');
-  const hasPendingPayment = myPayments.some(p => p.status === 'PENDING');
+  const pendingPayment = myPayments.find(p => p.status === 'PENDING');
+  const hasPendingPayment = pendingPayment !== undefined;
   const isPaidThisMonth = latestApprovedPayment !== undefined;
 
   // Attendance stats
@@ -87,7 +110,7 @@ export const StudentDashboard: React.FC = () => {
     data.settings.name,
     totalPayableAmount,
     studentProfile?.admission_no || 'ADM',
-    'November_2026'
+    `Fee_${selectedPeriodName.replace(/\s+/g, '_')}`
   );
 
   // Handle submit payment proof
@@ -160,8 +183,8 @@ export const StudentDashboard: React.FC = () => {
             </div>
           </div>
 
-          {/* Navigation Tabs - macOS Segmented Style */}
-          <div className="flex overflow-x-auto no-scrollbar gap-1.5 border-t border-slate-100 py-2 text-xs font-semibold scroll-smooth">
+          {/* Navigation Tabs - macOS Segmented Style (Desktop) */}
+          <div className="hidden md:flex overflow-x-auto no-scrollbar gap-1.5 border-t border-slate-100 py-2 text-xs font-semibold scroll-smooth">
             {[
               { id: 'fees', label: 'Fees & Receipts', icon: CreditCard },
               { id: 'report_card', label: 'Report Card (A4)', icon: Award },
@@ -187,136 +210,222 @@ export const StudentDashboard: React.FC = () => {
       </div>
 
       {/* Main Content Area */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-28 md:pb-12 space-y-6">
 
         {/* TAB 1: NATIVE UPI FEE PAYMENT & RECEIPTS (MODULE A) */}
         {activeTab === 'fees' && (
           <div className="space-y-6">
+            {/* Step-by-Step Payment Notice Card (Pre-Payment Instructions) */}
+            <div className="apple-card p-5 rounded-3xl bg-gradient-to-r from-amber-50/90 via-orange-50/70 to-amber-50/90 border border-amber-200/80 text-amber-950 space-y-3 shadow-sm">
+              <div className="flex items-center gap-2 font-black text-xs uppercase tracking-wider text-amber-900">
+                <ShieldCheck className="w-4 h-4 text-amber-700" />
+                <span>शुल्क भुगतान निर्देश: निर्बाध सत्यापन के लिए 3 आवश्यक कदम</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs leading-snug">
+                <div className="p-3 bg-white/80 rounded-2xl border border-amber-200/60 shadow-xs">
+                  <span className="inline-block w-5 h-5 rounded-full bg-amber-200 text-amber-900 font-extrabold text-[11px] text-center leading-5 mr-1.5 mb-1">1</span>
+                  <strong className="text-slate-900">UPI द्वारा सटीक भुगतान:</strong>
+                  <p className="text-[11px] text-slate-600 mt-1">नीचे दिए गए बटन से GPay, PhonePe या Paytm खोलें अथवा QR कोड स्कैन करके भुगतान करें।</p>
+                </div>
+                <div className="p-3 bg-white/80 rounded-2xl border border-amber-200/60 shadow-xs">
+                  <span className="inline-block w-5 h-5 rounded-full bg-amber-200 text-amber-900 font-extrabold text-[11px] text-center leading-5 mr-1.5 mb-1">2</span>
+                  <strong className="text-slate-900">12-अंकों का UTR नंबर:</strong>
+                  <p className="text-[11px] text-slate-600 mt-1">भुगतान होते ही बैंक ऐप से 12 अंकों का <strong>UPI Reference / UTR No.</strong> कॉपी कर लें।</p>
+                </div>
+                <div className="p-3 bg-white/80 rounded-2xl border border-amber-200/60 shadow-xs">
+                  <span className="inline-block w-5 h-5 rounded-full bg-amber-200 text-amber-900 font-extrabold text-[11px] text-center leading-5 mr-1.5 mb-1">3</span>
+                  <strong className="text-slate-900">स्क्रीनशॉट अपलोड:</strong>
+                  <p className="text-[11px] text-slate-600 mt-1">सक्सेसफुल पेमेंट स्क्रीन का स्क्रीनशॉट यहाँ अपलोड करें। एडमिन तुरंत स्टेटमेंट से मिलान करेगा।</p>
+                </div>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Left Column: Direct UPI Payment Card */}
-              <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
+              <div className="lg:col-span-7 apple-card p-6 rounded-3xl space-y-6">
                 <div className="border-b border-slate-100 pb-3">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-700">
-                    <CreditCard className="w-4 h-4" />
-                    <span>Module A: Native UPI Intent (Zero Gateway Fees)</span>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-700">
+                      <CreditCard className="w-4 h-4" />
+                      <span>School Tuition Fee Portal</span>
+                    </div>
+                    {/* Due Date Badge */}
+                    <span className="px-3 py-1 rounded-full bg-blue-50 border border-blue-200/60 text-blue-800 text-[11px] font-bold">
+                      नियत तारीख: {dueDateDay} दिसंबर 2026
+                    </span>
                   </div>
                   <h3 className="text-base font-bold text-slate-900 mt-1">
-                    Monthly School Tuition Fee Payment
+                    मासिक एवं अग्रिम (Advance) स्कूल फीस भुगतान
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Pay directly to School Account UPI: <strong className="font-mono text-slate-800">{data.settings.upi_id}</strong>
+                    School UPI VPA: <strong className="font-mono text-slate-800">{data.settings.upi_id}</strong>
                   </p>
                 </div>
 
-                {isPaidThisMonth ? (
-                  <div className="p-6 rounded-2xl bg-emerald-50 border border-emerald-200 text-center space-y-3">
-                    <div className="w-12 h-12 rounded-full bg-emerald-600 text-white mx-auto flex items-center justify-center">
-                      <CheckCircle2 className="w-6 h-6" />
-                    </div>
-                    <div>
-                      <h4 className="text-base font-bold text-emerald-950">November 2026 Fee Paid & Verified</h4>
-                      <p className="text-xs text-emerald-800 mt-0.5">
-                        Receipt Number: <strong className="font-mono">{latestApprovedPayment?.receipt_no}</strong>
-                      </p>
-                    </div>
-                    <div className="pt-2 flex justify-center gap-2">
-                      <button
-                        onClick={() => latestApprovedPayment && setPrintReceiptPayment(latestApprovedPayment)}
-                        className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow"
-                      >
-                        <Printer className="w-4 h-4" />
-                        <span>Print Official Fee Receipt</span>
-                      </button>
-                    </div>
+                {/* Outstanding / Advance Period Selector */}
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-slate-800">
+                    भुगतान अवधि चुनें (Select Fee Period):
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    {[
+                      { months: 1, label: 'दिसंबर 2026 (चालू माह)', tag: 'Current Due', amount: baseMonthlyFee * 1 },
+                      { months: 3, label: '3 माह (दिसंबर - फरवरी 2027)', tag: 'Quarterly', amount: baseMonthlyFee * 3 },
+                      { months: 4, label: '4 माह (दिसंबर - मार्च सत्र समाप्ति)', tag: 'Full Session', amount: baseMonthlyFee * 4 },
+                      { months: 6, label: '6 माह (अग्रिम छमाही)', tag: 'Half-Yearly', amount: baseMonthlyFee * 6 },
+                    ].map(opt => {
+                      const isSelected = selectedMonthsCount === opt.months;
+                      return (
+                        <div
+                          key={opt.months}
+                          onClick={() => {
+                            setSelectedMonthsCount(opt.months);
+                            setSelectedPeriodName(opt.label);
+                          }}
+                          className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex flex-col justify-between ${
+                            isSelected
+                              ? 'bg-emerald-50/80 border-emerald-500 ring-2 ring-emerald-500/20 shadow-xs'
+                              : 'bg-slate-50/60 border-slate-200 hover:bg-slate-50 hover:border-slate-300'
+                          }`}
+                        >
+                          <div className="flex justify-between items-start">
+                            <span className="font-bold text-slate-900 text-xs">{opt.label}</span>
+                            <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase ${
+                              isSelected ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700'
+                            }`}>
+                              {opt.tag}
+                            </span>
+                          </div>
+                          <div className="mt-2 text-emerald-800 font-extrabold text-sm">
+                            ₹{opt.amount}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                ) : (
-                  <>
-                    {/* Amount Breakdown Card */}
-                    <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2 text-xs">
-                      <div className="flex justify-between">
-                        <span className="text-slate-600">Monthly Tuition Fee (November 2026):</span>
-                        <span className="font-bold text-slate-900">₹{feeAmount}</span>
-                      </div>
-                      {lateFeeAmount > 0 && (
-                        <div className="flex justify-between text-rose-600">
-                          <span>Late Fee Fine (Paid after {data.settings.late_fee_due_day}th):</span>
-                          <span className="font-bold">+₹{lateFeeAmount}</span>
+                </div>
+
+                {/* Amount Breakdown Card */}
+                <div className="bg-slate-50/80 p-4 rounded-2xl border border-slate-200/80 space-y-2 text-xs">
+                  <div className="flex justify-between text-slate-600">
+                    <span>मासिक ट्यूशन फीस ({selectedMonthsCount} माह × ₹2,000):</span>
+                    <span className="font-semibold text-slate-900">₹{2000 * selectedMonthsCount}</span>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>कंप्यूटर व साइंस लैब शुल्क ({selectedMonthsCount} माह × ₹300):</span>
+                    <span className="font-semibold text-slate-900">₹{300 * selectedMonthsCount}</span>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>खेलकूद व सांस्कृतिक गतिविधियां ({selectedMonthsCount} माह × ₹150):</span>
+                    <span className="font-semibold text-slate-900">₹{150 * selectedMonthsCount}</span>
+                  </div>
+
+                  {lateFeeAmount > 0 ? (
+                    <div className="flex justify-between text-rose-600 font-semibold">
+                      <span>विलंब शुल्क / Late Fine ({dueDateDay} तारीख के बाद):</span>
+                      <span>+₹{lateFeeAmount}</span>
+                    </div>
+                  ) : (
+                    <div className="flex justify-between text-emerald-700 text-[11px] font-medium">
+                      <span>विलंब शुल्क: ₹0 (यदि {dueDateDay} दिसंबर से पूर्व जमा हो)</span>
+                      <span className="font-bold">सूट</span>
+                    </div>
+                  )}
+
+                  <div className="pt-2.5 border-t border-slate-200 flex justify-between text-sm font-extrabold text-slate-900">
+                    <span>कुल देय राशि (Total Payable):</span>
+                    <span className="text-emerald-800 text-base">₹{totalPayableAmount}</span>
+                  </div>
+                </div>
+
+                {/* UPI Intent Deep Link Actions */}
+                <div className="space-y-3">
+                  <a
+                    href={upiIntentLink}
+                    className="w-full py-3.5 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white font-bold rounded-2xl text-sm shadow-md flex items-center justify-center gap-2 transition-all"
+                  >
+                    <CreditCard className="w-5 h-5" />
+                    <span>Pay ₹{totalPayableAmount} via UPI (GPay / PhonePe / Paytm)</span>
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowQrModal(true)}
+                    className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold rounded-2xl text-xs flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <QrCode className="w-4 h-4 text-emerald-700" />
+                    <span>Show Dynamic UPI QR Code for Desktop / Phone Scanning</span>
+                  </button>
+                </div>
+
+                {/* Screenshot & UTR Upload Form */}
+                <form onSubmit={handleSubmitProof} className="pt-4 border-t border-slate-200/90 space-y-4 text-xs">
+                  <div>
+                    <h4 className="font-bold text-slate-900 text-sm">
+                      भुगतान का प्रमाण (UTR व स्क्रीनशॉट) सबमिट करें
+                    </h4>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      UPI भुगतान पूरा करने के तुरंत बाद 12-अंकों का UTR नंबर भरें और रसीद का स्क्रीनशॉट जोड़ें।
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      12-Digit UPI Reference / UTR Number *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="उदा. 432198765432"
+                      value={utrNumber}
+                      onChange={e => setUtrNumber(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono font-bold tracking-wider"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      भुगतान स्क्रीनशॉट (अपने फोन/कंप्यूटर से फोटो चुनें) *
+                    </label>
+                    <div className="flex items-center gap-3">
+                      <label className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-xl cursor-pointer font-bold text-slate-700 flex items-center gap-2 transition-colors">
+                        <Upload className="w-4 h-4 text-emerald-700" />
+                        <span>Choose Screenshot Image</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleScreenshotFile}
+                          className="hidden"
+                        />
+                      </label>
+                      {screenshotUrl && (
+                        <div className="w-12 h-12 rounded-xl overflow-hidden border border-slate-300 shrink-0 shadow-xs">
+                          <img src={screenshotUrl} alt="Preview" className="w-full h-full object-cover" />
                         </div>
                       )}
-                      <div className="pt-2 border-t border-slate-200 flex justify-between text-sm font-extrabold text-slate-900">
-                        <span>Total Due Amount:</span>
-                        <span className="text-emerald-700">₹{totalPayableAmount}</span>
-                      </div>
                     </div>
+                  </div>
 
-                    {/* UPI Intent Deep Link Actions */}
-                    <div className="space-y-3">
-                      <a
-                        href={upiIntentLink}
-                        className="w-full py-3.5 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white font-bold rounded-xl text-sm shadow-md flex items-center justify-center gap-2 transition-all"
-                      >
-                        <CreditCard className="w-5 h-5" />
-                        <span>Pay Fee Now via UPI (GPay / PhonePe / Paytm)</span>
-                      </a>
-
-                      <button
-                        type="button"
-                        onClick={() => setShowQrModal(true)}
-                        className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold rounded-xl text-xs flex items-center justify-center gap-2 transition-colors"
-                      >
-                        <QrCode className="w-4 h-4 text-emerald-700" />
-                        <span>Show Dynamic UPI QR Code for Desktop Scanning</span>
-                      </button>
+                  {hasPendingPayment && (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">
+                      <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span>
+                        आपका पिछला भुगतान (UTR: <strong className="font-mono">{pendingPayment?.utr_number}</strong>) सत्यापन प्रक्रिया में है।
+                      </span>
                     </div>
+                  )}
 
-                    {/* Screenshot & UTR Upload Form */}
-                    <form onSubmit={handleSubmitProof} className="pt-4 border-t border-slate-200 space-y-4 text-xs">
-                      <h4 className="font-bold text-slate-900 text-sm">
-                        Submit Payment Proof (After UPI Payment)
-                      </h4>
-                      <p className="text-[11px] text-slate-500">
-                        Enter the 12-digit UPI Reference / UTR Number from your bank transaction details.
-                      </p>
-
-                      <div>
-                        <label className="block font-semibold text-slate-700 mb-1">
-                          12-Digit UTR / Transaction Reference Number *
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          placeholder="e.g. 432198765432"
-                          value={utrNumber}
-                          onChange={e => setUtrNumber(e.target.value)}
-                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono font-bold"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block font-semibold text-slate-700 mb-1">
-                          Payment Screenshot URL (Compressed WebP / JPEG)
-                        </label>
-                        <input
-                          type="text"
-                          value={screenshotUrl}
-                          onChange={e => setScreenshotUrl(e.target.value)}
-                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-600"
-                        />
-                      </div>
-
-                      <button
-                        type="submit"
-                        className="w-full py-3 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-xl text-xs shadow-md"
-                      >
-                        Submit Proof for School Admin Verification
-                      </button>
-                    </form>
-                  </>
-                )}
+                  <button
+                    type="submit"
+                    className="w-full py-3 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-2xl text-xs shadow-md transition-all"
+                  >
+                    Submit Proof for School Admin Verification
+                  </button>
+                </form>
               </div>
 
               {/* Right Column: Payment History & Receipts */}
-              <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+              <div className="lg:col-span-5 apple-card p-6 rounded-3xl space-y-4">
                 <h3 className="text-sm font-bold text-slate-900">Payment History & Receipts</h3>
 
                 {myPayments.length === 0 ? (
@@ -581,7 +690,8 @@ export const StudentDashboard: React.FC = () => {
                   studentClass={studentClass}
                   settings={data.settings}
                   sessionName={data.sessions.find(s => s.id === data.settings.active_session_id)?.name || '2026-2027'}
-                  orientation="portrait"
+                  orientation={data.settings.id_card_orientation || 'landscape'}
+                  showControls={false}
                 />
               )}
             </div>
@@ -728,6 +838,37 @@ export const StudentDashboard: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Mobile Fixed Bottom Navigation Bar (iOS / Android Native App Dock) */}
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-2xl border-t border-slate-200/90 shadow-[0_-4px_25px_rgba(0,0,0,0.08)] px-2 py-1.5 flex justify-around items-center no-print">
+        {[
+          { id: 'fees', label: 'Fees', icon: CreditCard },
+          { id: 'report_card', label: 'Report', icon: Award },
+          { id: 'attendance', label: 'Attendance', icon: Calendar },
+          { id: 'id_card', label: 'ID Card', icon: GraduationCap },
+          { id: 'homework', label: 'Homework', icon: BookOpen },
+        ].map(tab => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => {
+                setActiveTab(tab.id as any);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-2xl transition-all duration-200 relative min-w-[56px] ${
+                isActive ? 'text-emerald-700 font-bold' : 'text-slate-400 hover:text-slate-600'
+              }`}
+            >
+              <tab.icon className={`w-5 h-5 transition-transform ${isActive ? 'scale-110 stroke-[2.5]' : 'stroke-[1.8]'}`} />
+              <span className="text-[10px] mt-0.5 tracking-tight">{tab.label}</span>
+              {isActive && (
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 mt-0.5" />
+              )}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 };
