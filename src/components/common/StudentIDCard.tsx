@@ -388,13 +388,17 @@ export const StudentIDCard: React.FC<StudentIDCardProps> = ({
                   <span className="text-[7.5px] text-slate-400 font-mono leading-tight">VERIFIED<br/>CR80 ID</span>
                 </div>
 
-                <div className="text-right">
-                  <div className="relative inline-block">
+                <div className="text-right flex flex-col items-end">
+                  <div className="relative">
                     <img
                       src={PRINCIPAL_SIGNATURE_DATA_URL}
                       alt="Signature"
                       className="h-6 object-contain"
                     />
+                    {/* Circular Official Seal Stamp */}
+                    <div className="absolute -top-1 -left-3 w-8 h-8 rounded-full border border-red-600/70 opacity-60 flex items-center justify-center rotate-[-15deg] pointer-events-none">
+                      <span className="text-[5px] font-black text-red-700 leading-none text-center">SVM<br/>SEAL</span>
+                    </div>
                   </div>
                   <span className="text-[8px] font-bold text-slate-800 block border-t border-slate-400 pt-0.5">
                     Principal Signature
