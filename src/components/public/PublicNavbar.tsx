@@ -13,6 +13,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { SchoolSettings } from '../../types';
+import { LanguageSwitcher } from '../common/LanguageSwitcher';
 
 interface PublicNavbarProps {
   settings: SchoolSettings;
@@ -92,6 +93,7 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
 
             {/* Right Buttons: Apple System Accents */}
             <div className="hidden sm:flex items-center gap-2">
+              <LanguageSwitcher />
               <button
                 onClick={() => handleNavClick('admissions')}
                 className="hidden md:inline-flex px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50/80 hover:bg-blue-100/80 rounded-2xl border border-blue-200/50 transition-all min-h-[36px] items-center"
@@ -109,6 +111,7 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
 
             {/* Mobile Actions */}
             <div className="flex items-center gap-2 md:hidden">
+              <LanguageSwitcher />
               <button
                 onClick={onOpenLogin}
                 className="apple-btn-primary px-3 py-1.5 text-xs font-semibold text-white flex items-center gap-1.5 min-h-[36px]"

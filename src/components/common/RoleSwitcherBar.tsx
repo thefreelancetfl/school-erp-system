@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../services/db';
+import { LanguageSwitcher } from './LanguageSwitcher';
 
 interface RoleSwitcherBarProps {
   onBackToWebsite: () => void;
@@ -41,6 +42,8 @@ export const RoleSwitcherBar: React.FC<RoleSwitcherBarProps> = ({ onBackToWebsit
           <span className={`px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider shrink-0 ${
             currentUser?.role === 'ADMIN' 
               ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
+              : currentUser?.role === 'ACCOUNTANT'
+              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
               : currentUser?.role === 'TEACHER'
               ? 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
               : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
@@ -51,6 +54,8 @@ export const RoleSwitcherBar: React.FC<RoleSwitcherBarProps> = ({ onBackToWebsit
 
         {/* Quick Switch Dropdown & Action Buttons */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <LanguageSwitcher />
+
           <div className="flex items-center">
             <select
               value={currentUser?.id || ''}
@@ -60,6 +65,11 @@ export const RoleSwitcherBar: React.FC<RoleSwitcherBarProps> = ({ onBackToWebsit
             >
               <optgroup label="Super Admin">
                 {availableUsers.filter(u => u.role === 'ADMIN').map(u => (
+                  <option key={u.id} value={u.id}>{u.full_name} ({u.username})</option>
+                ))}
+              </optgroup>
+              <optgroup label="Accountant / Fee Incharge">
+                {availableUsers.filter(u => u.role === 'ACCOUNTANT').map(u => (
                   <option key={u.id} value={u.id}>{u.full_name} ({u.username})</option>
                 ))}
               </optgroup>

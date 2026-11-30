@@ -39,7 +39,7 @@ export const App: React.FC = () => {
       <div className="min-h-screen flex flex-col bg-slate-50">
         <RoleSwitcherBar onBackToWebsite={() => setViewMode('website')} />
         <main className="flex-1">
-          {currentUser.role === 'ADMIN' && <AdminDashboard />}
+          {(currentUser.role === 'ADMIN' || currentUser.role === 'ACCOUNTANT') && <AdminDashboard />}
           {currentUser.role === 'TEACHER' && <TeacherDashboard />}
           {currentUser.role === 'STUDENT' && <StudentDashboard />}
         </main>

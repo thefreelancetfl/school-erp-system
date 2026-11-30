@@ -43,13 +43,34 @@ import { getCurrentCoordinates, calculateDistanceMeters } from '../../utils/geo'
 import { sendFeeReminder, sendReceiptWhatsApp, openWhatsApp } from '../../utils/whatsapp';
 import { calculateTeacherSalary } from '../../utils/salary';
 import { StudentIDCard } from '../../components/common/StudentIDCard';
+import { useAuth } from '../../context/AuthContext';
 
 export const AdminDashboard: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'overview' | 'settings' | 'sessions' | 'teachers' | 'students' | 'classes' | 'fees' | 'payroll' | 'idcards' | 'notices'>('overview');
+  const { currentUser } = useAuth();
+  const isAccountant = currentUser?.role === 'ACCOUNTANT';
+  const [activeTab, setActiveTab] = useState<'overview' | 'settings' | 'sessions' | 'teachers' | 'students' | 'classes' | 'fees' | 'payroll' | 'idcards' | 'notices'>(
+    isAccountant ? 'fees' : 'overview'
+  );
   
   // Local reactive copy of db state
   const [data, setData] = useState(db.getState());
   const refresh = () => setData({ ...db.getState() });
+
+  // Counter Fee Collection form state
+  const [counterStudentId, setCounterStudentId] = useState('');
+  const [counterFeeAmount, setCounterFeeAmount] = useState(2450);
+  const [counterPaymentMode, setCounterPaymentMode] = useState<'COUNTER_CASH' | 'COUNTER_POS'>('COUNTER_CASH');
+  const [counterMonthName, setCounterMonthName] = useState('December 2026 (दिसंबर माह)');
+  const [counterRef, setCounterRef] = useState('');
+
+  // Fee Head Creation modal state
+  const [showNewFeeModal, setShowNewFeeModal] = useState(false);
+  const [newFeeTitle, setNewFeeTitle] = useState('');
+  const [newFeeClassId, setNewFeeClassId] = useState('all');
+  const [newFeeAmount, setNewFeeAmount] = useState(2450);
+  const [newFeeMonth, setNewFeeMonth] = useState('2027-01');
+  const [newFeeType, setNewFeeType] = useState<'TUITION' | 'EXAM' | 'EVENT' | 'SPORTS' | 'OTHER'>('TUITION');
+  const [newFeeDueDate, setNewFeeDueDate] = useState('2027-01-10');
 
   // Settings form
   const [settingsForm, setSettingsForm] = useState<SchoolSettings>(data.settings);
@@ -194,6 +215,69 @@ export const AdminDashboard: React.FC = () => {
     db.verifyFeePayment(rejectingPaymentId, 'REJECTED', rejectRemark);
     setRejectingPaymentId(null);
     refresh();
+  };
+
+  // Collect Counter Fee (Cash or POS)
+  const handleCollectCounterFee = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!counterStudentId) {
+      alert('कृपया छात्र चुनें!');
+      return;
+    }
+    const receiptNo = `REC-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const studentUser = data.users.find(u => u.id === counterStudentId);
+    const newPayment: FeePayment = {
+      id: `fp_counter_${Date.now()}`,
+      student_id: counterStudentId,
+      fee_structure_id: 'fee_counter',
+      session_id: data.settings.active_session_id,
+      amount_paid: Number(counterFeeAmount),
+      late_fine: 0,
+      utr_number: counterRef.trim() || (counterPaymentMode === 'COUNTER_CASH' ? `CASH-REC-${Date.now().toString().slice(-4)}` : `POS-SWIPE-${Date.now().toString().slice(-4)}`),
+      payment_mode: counterPaymentMode,
+      month_name: counterMonthName,
+      submitted_by_role: currentUser?.role || 'ACCOUNTANT',
+      status: 'APPROVED',
+      receipt_no: receiptNo,
+      verified_at: new Date().toISOString().replace('T', ' ').substring(0, 19),
+      admin_remark: `काउंटर शुल्क संग्रह: ${currentUser?.full_name || 'Accountant'} द्वारा ${counterPaymentMode === 'COUNTER_CASH' ? 'नकद (Cash)' : 'POS कार्ड स्वाइप'} प्राप्त`,
+      created_at: new Date().toISOString().replace('T', ' ').substring(0, 19)
+    };
+    db.submitFeePayment(newPayment);
+    refresh();
+    alert(`शुल्क काउंटर रसीद सफलतापूर्वक जनरेट हो गई!\nछात्र: ${studentUser?.full_name}\nरसीद संख्या: ${receiptNo}\nराशि: ₹${counterFeeAmount}`);
+  };
+
+  // Add Fee Head / Structure
+  const handleCreateFeeStructure = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newFeeTitle || !newFeeAmount) {
+      alert('कृपया शीर्षक एवं राशि भरें!');
+      return;
+    }
+    const newFee: FeeStructure = {
+      id: `fee_head_${Date.now()}`,
+      class_id: newFeeClassId,
+      session_id: data.settings.active_session_id,
+      title: newFeeTitle,
+      month: newFeeMonth,
+      type: newFeeType,
+      amount: Number(newFeeAmount),
+      due_date: newFeeDueDate
+    };
+    db.addFeeStructure(newFee);
+    setShowNewFeeModal(false);
+    setNewFeeTitle('');
+    refresh();
+    alert('नया शुल्क मद (Fee Head) सफलतापूर्वक जोड़ दिया गया!');
+  };
+
+  // Delete Fee Structure
+  const handleDeleteFeeStructure = (id: string) => {
+    if (window.confirm('क्या आप इस शुल्क मद (Fee Head) को हटाना चाहते हैं?')) {
+      db.deleteFeeStructure(id);
+      refresh();
+    }
   };
 
   // Promotion Execute
@@ -351,18 +435,22 @@ export const AdminDashboard: React.FC = () => {
 
           {/* Navigation Tabs - macOS Segmented Style */}
           <div className="flex overflow-x-auto no-scrollbar gap-1.5 border-t border-slate-100 py-2 text-xs font-semibold scroll-smooth">
-            {[
+            {(isAccountant ? [
+              { id: 'fees', label: 'Fees & Counter Collection', icon: CreditCard, badge: pendingPayments.length },
+              { id: 'students', label: 'Students Directory', icon: GraduationCap },
+              { id: 'payroll', label: 'Staff Payroll', icon: DollarSign },
+            ] : [
               { id: 'overview', label: 'Overview', icon: Sparkles },
               { id: 'settings', label: 'Settings & GPS', icon: MapPin },
               { id: 'sessions', label: 'Sessions', icon: Calendar },
               { id: 'teachers', label: 'Faculty', icon: Users },
               { id: 'students', label: 'Students', icon: GraduationCap },
               { id: 'classes', label: 'Classes', icon: Building },
-              { id: 'fees', label: 'UPI Fees', icon: CreditCard, badge: pendingPayments.length },
+              { id: 'fees', label: 'Fees & Counter', icon: CreditCard, badge: pendingPayments.length },
               { id: 'payroll', label: 'Payroll', icon: DollarSign },
               { id: 'idcards', label: 'ID Cards', icon: Printer },
               { id: 'notices', label: 'Notices', icon: Bell },
-            ].map(tab => (
+            ]).map(tab => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
@@ -1302,6 +1390,284 @@ export const AdminDashboard: React.FC = () => {
                 </table>
               </div>
             </div>
+
+            {/* School Fee Counter Collection (Cash & POS Debit Card) */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+              <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <Building className="w-4 h-4 text-emerald-700" />
+                    <span>स्कूल फीस काउंटर: नकद एवं POS कार्ड संग्रह (Offline Fee Collection)</span>
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    अकाउंटेंट या एडमिन द्वारा काउंटर पर नकद (Cash) अथवा कार्ड स्वाइप से फीस जमा करके तुरंत आधिकारिक रसीद जनरेट करें।
+                  </p>
+                </div>
+                <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 text-xs font-bold border border-emerald-200">
+                  {isAccountant ? 'Accountant Desk' : 'Fee Cashier'}
+                </span>
+              </div>
+
+              <form onSubmit={handleCollectCounterFee} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">छात्र चुनें (Select Student) *</label>
+                  <select
+                    value={counterStudentId}
+                    onChange={e => {
+                      setCounterStudentId(e.target.value);
+                      const prof = data.studentsProfile[e.target.value];
+                      const feeStr = data.feeStructures.find(f => f.class_id === prof?.class_id) || data.feeStructures[0];
+                      if (feeStr) setCounterFeeAmount(feeStr.amount);
+                    }}
+                    required
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-semibold"
+                  >
+                    <option value="">-- छात्र चुनें --</option>
+                    {students.map(s => {
+                      const prof = data.studentsProfile[s.id];
+                      const cls = data.classes.find(c => c.id === prof?.class_id);
+                      return (
+                        <option key={s.id} value={s.id}>
+                          {s.full_name} ({cls?.name}-{cls?.section} • Adm: {prof?.admission_no})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">भुगतान माध्यम (Payment Mode)</label>
+                  <select
+                    value={counterPaymentMode}
+                    onChange={e => setCounterPaymentMode(e.target.value as any)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-bold"
+                  >
+                    <option value="COUNTER_CASH">💵 काउंटर नकद (Cash)</option>
+                    <option value="COUNTER_POS">💳 काउंटर POS स्वाइप मशीन (Debit/Credit Card)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">शुल्क विवरण / माह (Fee Description)</label>
+                  <input
+                    type="text"
+                    value={counterMonthName}
+                    onChange={e => setCounterMonthName(e.target.value)}
+                    placeholder="उदा. December 2026 Tuition Fee"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">प्राप्त राशि (Amount ₹) *</label>
+                  <input
+                    type="number"
+                    value={counterFeeAmount}
+                    onChange={e => setCounterFeeAmount(Number(e.target.value))}
+                    min={1}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-emerald-800"
+                    required
+                  />
+                </div>
+
+                <div className="sm:col-span-3">
+                  <label className="block font-semibold text-slate-700 mb-1">रसीद / POS स्वाइप रेफरेंस नंबर (Optional Reference)</label>
+                  <input
+                    type="text"
+                    value={counterRef}
+                    onChange={e => setCounterRef(e.target.value)}
+                    placeholder="उदा. CASH-REC-101 या POS-SWIPE-9988"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"
+                  />
+                </div>
+
+                <div className="flex items-end">
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-xs shadow transition-all flex items-center justify-center gap-2"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>जमा करें व रसीद बनाएं</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            {/* Custom Fee Structure & Heads Management */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+              <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <CreditCard className="w-4 h-4 text-purple-700" />
+                    <span>शुल्क संरचना एवं नए शुल्क मद (Fee Structure & Custom Heads)</span>
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    कक्षावार मासिक ट्यूशन, परीक्षा शुल्क, वार्षिक खेलकूद अथवा अन्य मद निर्धारित करें।
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowNewFeeModal(true)}
+                  className="px-3.5 py-2 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>+ नया शुल्क मद जोड़ें</span>
+                </button>
+              </div>
+
+              <div className="overflow-x-auto text-xs">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 text-slate-700 border-b border-slate-200">
+                      <th className="py-2.5 px-3 font-semibold">शुल्क शीर्षक (Title)</th>
+                      <th className="py-2.5 px-3 font-semibold">प्रकार (Type)</th>
+                      <th className="py-2.5 px-3 font-semibold">कक्षा (Class)</th>
+                      <th className="py-2.5 px-3 font-semibold">लागू माह (Month)</th>
+                      <th className="py-2.5 px-3 font-semibold">नियत तारीख (Due Date)</th>
+                      <th className="py-2.5 px-3 font-semibold">राशि (Amount)</th>
+                      <th className="py-2.5 px-3 font-semibold">कार्रवाई</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-slate-700">
+                    {data.feeStructures.map(f => {
+                      const cls = data.classes.find(c => c.id === f.class_id);
+                      return (
+                        <tr key={f.id} className="hover:bg-slate-50">
+                          <td className="py-2.5 px-3 font-bold text-slate-900">{f.title}</td>
+                          <td className="py-2.5 px-3">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
+                              {f.type || 'TUITION'}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 font-semibold">
+                            {f.class_id === 'all' || !f.class_id ? 'All Classes (सभी कक्षाएं)' : `${cls?.name}-${cls?.section}`}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono">{f.month || '-'}</td>
+                          <td className="py-2.5 px-3">{f.due_date}</td>
+                          <td className="py-2.5 px-3 font-extrabold text-emerald-800">₹{f.amount}</td>
+                          <td className="py-2.5 px-3">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteFeeStructure(f.id)}
+                              className="text-rose-600 hover:text-rose-800 font-bold hover:underline"
+                            >
+                              हटाएं
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Modal: Add New Fee Head */}
+            {showNewFeeModal && (
+              <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+                <div className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl text-xs">
+                  <div className="border-b border-slate-100 pb-3 flex justify-between items-center">
+                    <h3 className="text-base font-bold text-slate-900">नया शुल्क मद बनाएं (Create Fee Head)</h3>
+                    <button onClick={() => setShowNewFeeModal(false)} className="text-slate-400 hover:text-slate-600">✕</button>
+                  </div>
+
+                  <form onSubmit={handleCreateFeeStructure} className="space-y-3">
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">शुल्क शीर्षक (Fee Title) *</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="उदा. वार्षिक खेलकूद शुल्क 2026-27"
+                        value={newFeeTitle}
+                        onChange={e => setNewFeeTitle(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">प्रकार (Type)</label>
+                        <select
+                          value={newFeeType}
+                          onChange={e => setNewFeeType(e.target.value as any)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-semibold"
+                        >
+                          <option value="TUITION">मासिक ट्यूशन (Tuition)</option>
+                          <option value="EXAM">परीक्षा शुल्क (Exam)</option>
+                          <option value="SPORTS">खेलकूद (Sports)</option>
+                          <option value="EVENT">कार्यक्रम / उत्सव (Event)</option>
+                          <option value="OTHER">अन्य शुल्क (Other)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">कक्षा (Class)</label>
+                        <select
+                          value={newFeeClassId}
+                          onChange={e => setNewFeeClassId(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+                        >
+                          <option value="all">सभी कक्षाएं (All Classes)</option>
+                          {data.classes.map(c => (
+                            <option key={c.id} value={c.id}>{c.name} - {c.section}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">राशि (Amount ₹) *</label>
+                        <input
+                          type="number"
+                          required
+                          min={1}
+                          value={newFeeAmount}
+                          onChange={e => setNewFeeAmount(Number(e.target.value))}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-emerald-800"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">लागू माह (Month)</label>
+                        <input
+                          type="month"
+                          value={newFeeMonth}
+                          onChange={e => setNewFeeMonth(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">नियत तारीख (Due Date) *</label>
+                      <input
+                        type="date"
+                        required
+                        value={newFeeDueDate}
+                        onChange={e => setNewFeeDueDate(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                      />
+                    </div>
+
+                    <div className="pt-3 border-t border-slate-100 flex gap-2">
+                      <button
+                        type="submit"
+                        className="flex-1 py-2.5 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-xl text-xs shadow"
+                      >
+                        सुरक्षित करें (Save Fee Head)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowNewFeeModal(false)}
+                        className="px-4 py-2 bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs"
+                      >
+                        रद्द करें
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

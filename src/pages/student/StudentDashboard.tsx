@@ -20,12 +20,18 @@ import {
   Upload,
   Image as ImageIcon,
   Check,
-  ChevronDown
+  ChevronDown,
+  Smartphone,
+  Download,
+  Building,
+  CheckCheck,
+  MessageSquare
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { db } from '../../services/db';
-import { FeePayment, StudentAttendance, ExamMark, ExamRemark, HomeworkNotice } from '../../types';
+import { FeePayment, StudentAttendance, ExamMark, ExamRemark, StudentRemark } from '../../types';
 import { buildUpiIntentLink } from '../../utils/upi';
 import { calculateGrade } from '../../utils/grades';
 import { sendReceiptWhatsApp } from '../../utils/whatsapp';
@@ -34,73 +40,80 @@ import { StudentIDCard } from '../../components/common/StudentIDCard';
 
 export const StudentDashboard: React.FC = () => {
   const { currentUser } = useAuth();
+  const { t, language } = useLanguage();
   const [data, setData] = useState(db.getState());
   const refresh = () => setData({ ...db.getState() });
 
-  const [activeTab, setActiveTab] = useState<'fees' | 'attendance' | 'report_card' | 'id_card' | 'homework'>('fees');
+  const [activeTab, setActiveTab] = useState<'fees' | 'attendance' | 'report_card' | 'id_card' | 'remarks'>('fees');
 
   const studentProfile = currentUser ? data.studentsProfile[currentUser.id] : null;
   const studentClass = studentProfile ? data.classes.find(c => c.id === studentProfile.class_id) : null;
 
-  // Fee state & Month Dropdown configuration
-  const feeStructure = studentClass ? (data.feeStructures.find(f => f.class_id === studentClass.id) || data.feeStructures[0]) : data.feeStructures[0];
-  const baseMonthlyFee = feeStructure ? feeStructure.amount : 2450;
-
-  // Due date is standard 10th of every month
+  // Due date standard 10th of every month
   const dueDateDay = data.settings.late_fee_due_day || 10;
   const currentDay = new Date().getDate();
   const isPastDueDay = currentDay > dueDateDay;
   const lateFeeAmount = isPastDueDay ? (data.settings.late_fee_amount || 50) : 0;
 
-  // Selected Target Month state (e.g. up to '2026-12', '2027-01', '2027-02', '2027-03')
-  const [targetMonthId, setTargetMonthId] = useState<string>('2026-12');
+  // Filter available fee structures for student's class
+  const classFeeStructures = data.feeStructures.filter(
+    f => !f.class_id || f.class_id === 'all' || f.class_id === studentProfile?.class_id
+  );
 
-  const feeScheduleMonths = [
-    { 
-      id: '2026-12', 
-      name: 'December 2026', 
-      labelHindi: 'दिसंबर 2026 (चालू देय माह)', 
-      baseAmount: baseMonthlyFee, 
-      vacationNote: 'सहित मई ग्रीष्मावकाश शुल्क समायोजन',
-      tag: 'CURRENT DUE'
-    },
-    { 
-      id: '2027-01', 
-      name: 'January 2027', 
-      labelHindi: 'जनवरी 2027 (अग्रिम माह)', 
-      baseAmount: baseMonthlyFee, 
-      vacationNote: 'नियमित मासिक ट्यूशन व लैब शुल्क',
-      tag: 'ADVANCE'
-    },
-    { 
-      id: '2027-02', 
-      name: 'February 2027', 
-      labelHindi: 'फरवरी 2027 (अग्रिम माह)', 
-      baseAmount: baseMonthlyFee, 
-      vacationNote: 'सहित जून ग्रीष्मावकाश शुल्क समायोजन',
-      tag: 'ADVANCE'
-    },
-    { 
-      id: '2027-03', 
-      name: 'March 2027', 
-      labelHindi: 'मार्च 2027 (सत्र 2026-27 समाप्ति)', 
-      baseAmount: baseMonthlyFee, 
-      vacationNote: 'वार्षिक परीक्षा एवं अंतिम सत्र शुल्क',
-      tag: 'SESSION END'
-    },
-  ];
+  // Selected Fee Head / Combination in Dropdown
+  const [selectedFeeOption, setSelectedFeeOption] = useState<string>('fee_10a_dec');
 
-  const targetIndex = feeScheduleMonths.findIndex(m => m.id === targetMonthId);
-  const activeFeeMonths = feeScheduleMonths.slice(0, targetIndex >= 0 ? targetIndex + 1 : 1);
-  const selectedMonthsCount = activeFeeMonths.length;
-  const subtotalFee = activeFeeMonths.reduce((sum, m) => sum + m.baseAmount, 0);
-  const totalPayableAmount = subtotalFee + lateFeeAmount;
-  const selectedPeriodName = `Fee up to ${feeScheduleMonths[targetIndex]?.name || 'December 2026'}`;
+  // Compute selected fee amount and description based on dropdown choice
+  let selectedFeeTitle = 'December 2026 Tuition Fee';
+  let selectedFeeAmount = 2450;
+  let selectedFeeNote = 'सहित मई ग्रीष्मावकाश शुल्क समायोजन (Standard 9-Installment Model)';
+
+  if (selectedFeeOption === 'fee_10a_dec') {
+    selectedFeeTitle = 'December 2026 Tuition Fee (चालू देय माह)';
+    selectedFeeAmount = 2450;
+    selectedFeeNote = 'सहित मई ग्रीष्मावकाश शुल्क समायोजन';
+  } else if (selectedFeeOption === 'fee_10a_jan') {
+    selectedFeeTitle = 'January 2027 Tuition Fee (अग्रिम माह)';
+    selectedFeeAmount = 2450;
+    selectedFeeNote = 'नियमित मासिक ट्यूशन व स्मार्ट क्लास शुल्क';
+  } else if (selectedFeeOption === 'fee_10a_feb') {
+    selectedFeeTitle = 'February 2027 Tuition Fee (अग्रिम माह)';
+    selectedFeeAmount = 2450;
+    selectedFeeNote = 'सहित जून ग्रीष्मावकाश शुल्क समायोजन';
+  } else if (selectedFeeOption === 'fee_10a_mar') {
+    selectedFeeTitle = 'March 2027 Tuition Fee (सत्र समाप्ति)';
+    selectedFeeAmount = 2450;
+    selectedFeeNote = 'सत्र 2026-27 अंतिम सत्र ट्यूशन शुल्क';
+  } else if (selectedFeeOption === 'fee_10a_preboard') {
+    selectedFeeTitle = 'CBSE Pre-Board Examination Fee (बोर्ड परीक्षा शुल्क)';
+    selectedFeeAmount = 600;
+    selectedFeeNote = 'कक्षा 10 बोर्ड परीक्षा प्रश्न-पत्र, कॉपी व मूल्यांकन शुल्क';
+  } else if (selectedFeeOption === 'fee_10a_sports_day') {
+    selectedFeeTitle = 'Annual Sports Day & Athletic Meet Fee (खेलकूद शुल्क)';
+    selectedFeeAmount = 350;
+    selectedFeeNote = 'वार्षिक खेलकूद महोत्सव, मेडल व ट्रैक इवेंट शुल्क';
+  } else if (selectedFeeOption === 'combo_2months') {
+    selectedFeeTitle = 'दिसंबर 2026 + जनवरी 2027 (2 माह अग्रिम)';
+    selectedFeeAmount = 4900;
+    selectedFeeNote = '2 माह की ट्यूशन फीस एक साथ भुगतान';
+  } else if (selectedFeeOption === 'combo_full_session') {
+    selectedFeeTitle = 'संपूर्ण सत्र क्लीयरेंस (दिसंबर - मार्च + परीक्षा + खेलकूद)';
+    selectedFeeAmount = 10750;
+    selectedFeeNote = 'सत्र 2026-27 की समस्त बकाया फीस पूर्ण भुगतान (Full Clearance)';
+  } else {
+    const customHead = classFeeStructures.find(f => f.id === selectedFeeOption);
+    if (customHead) {
+      selectedFeeTitle = customHead.title;
+      selectedFeeAmount = customHead.amount;
+      selectedFeeNote = customHead.month ? `लागू माह: ${customHead.month}` : 'विशेष शुल्क';
+    }
+  }
+
+  const totalPayableAmount = selectedFeeAmount + lateFeeAmount;
 
   // Payment form state
   const [utrNumber, setUtrNumber] = useState('');
   const [screenshotUrl, setScreenshotUrl] = useState('https://images.unsplash.com/photo-1559526324-4b87b5e36e44?w=500&auto=format&fit=crop&q=80');
-  const [showQrModal, setShowQrModal] = useState(false);
   const [printReceiptPayment, setPrintReceiptPayment] = useState<FeePayment | null>(null);
 
   // File upload handler for screenshot
@@ -122,6 +135,11 @@ export const StudentDashboard: React.FC = () => {
   const hasPendingPayment = pendingPayment !== undefined;
   const isPaidThisMonth = latestApprovedPayment !== undefined;
 
+  // Student remarks (Teacher remarks on student)
+  const myRemarks: StudentRemark[] = currentUser && data.studentRemarks 
+    ? data.studentRemarks.filter(r => r.student_id === currentUser.id)
+    : [];
+
   // Attendance stats
   const myAttendance = currentUser ? data.studentAttendance.filter(a => a.student_id === currentUser.id) : [];
   const totalDays = Math.max(1, myAttendance.length);
@@ -138,38 +156,39 @@ export const StudentDashboard: React.FC = () => {
   const overallPercentage = totalMaxMarks > 0 ? ((totalObtainedMarks / totalMaxMarks) * 100).toFixed(1) : '89.6';
   const overallGrade = calculateGrade(Number(overallPercentage));
 
-  // Homework & Notices
-  const myHomework = data.homeworkNotices.filter(
-    h => h.type === 'HOMEWORK' && (h.class_id === studentProfile?.class_id || !h.class_id)
-  );
-  const schoolNotices = data.homeworkNotices.filter(h => h.type === 'NOTICE');
-
   // UPI Intent Link
   const upiIntentLink = buildUpiIntentLink(
     data.settings.upi_id,
     data.settings.name,
     totalPayableAmount,
     studentProfile?.admission_no || 'ADM',
-    `Fee_${selectedPeriodName.replace(/\s+/g, '_')}`
+    `Fee_${selectedFeeOption}`
   );
 
   // Handle submit payment proof
   const handleSubmitProof = (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser || !utrNumber) {
-      alert('कृपया 12-अंकों का UPI UTR / Transaction Reference Number दर्ज करें।');
+      alert(language === 'hi' ? 'कृपया 12-अंकों का UPI UTR / Transaction Reference Number दर्ज करें।' : 'Please enter 12-digit UPI UTR / Reference Number.');
+      return;
+    }
+
+    if (utrNumber.trim().length < 8) {
+      alert(language === 'hi' ? 'कृपया सही 12-अंकों का UTR नंबर भरें।' : 'Please enter a valid 12-digit UTR number.');
       return;
     }
 
     const payment: FeePayment = {
       id: `fp_${Date.now()}`,
       student_id: currentUser.id,
-      fee_structure_id: feeStructure?.id || 'fee_default',
+      fee_structure_id: selectedFeeOption,
       session_id: data.settings.active_session_id,
       amount_paid: totalPayableAmount,
       late_fine: lateFeeAmount,
       utr_number: utrNumber.trim(),
       screenshot_url: screenshotUrl,
+      payment_mode: 'UPI',
+      month_name: selectedFeeTitle,
       submitted_by_role: 'STUDENT',
       status: 'PENDING',
       created_at: new Date().toISOString().replace('T', ' ').substring(0, 19)
@@ -178,7 +197,7 @@ export const StudentDashboard: React.FC = () => {
     db.submitFeePayment(payment);
     setUtrNumber('');
     refresh();
-    alert('शुल्क भुगतान सफलतापूर्वक सत्यापन हेतु सबमिट कर दिया गया!');
+    alert(language === 'hi' ? 'शुल्क भुगतान सत्यापन हेतु सबमिट कर दिया गया! स्कूल अकाउंटेंट बैंक स्टेटमेंट से मिलान करके अप्रूव करेगा।' : 'Fee payment submitted for verification! School Accountant will verify against bank statement.');
   };
 
   return (
@@ -212,12 +231,12 @@ export const StudentDashboard: React.FC = () => {
               {isPaidThisMonth ? (
                 <div className="apple-card px-4 py-2 text-emerald-800 text-xs font-bold flex items-center gap-2 shadow-sm">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  <span>Fee Status: All Dues Cleared</span>
+                  <span>{t('fee_status_paid')}</span>
                 </div>
               ) : (
                 <div className="apple-card px-4 py-2 text-amber-800 text-xs font-bold flex items-center gap-2 shadow-sm">
                   <Clock className="w-4 h-4 text-amber-600" />
-                  <span>Fee Pending: ₹{totalPayableAmount}</span>
+                  <span>{t('fee_status_due')}: ₹{totalPayableAmount}</span>
                 </div>
               )}
             </div>
@@ -226,11 +245,11 @@ export const StudentDashboard: React.FC = () => {
           {/* Navigation Tabs - macOS Segmented Style (Desktop) */}
           <div className="hidden md:flex overflow-x-auto no-scrollbar gap-1.5 border-t border-slate-100 py-2 text-xs font-semibold scroll-smooth">
             {[
-              { id: 'fees', label: 'Fees & Receipts', icon: CreditCard },
-              { id: 'report_card', label: 'Report Card (A4)', icon: Award },
-              { id: 'attendance', label: 'Attendance', icon: Calendar },
-              { id: 'id_card', label: 'Student ID Card', icon: GraduationCap },
-              { id: 'homework', label: 'Homework & Notices', icon: BookOpen },
+              { id: 'fees', label: t('tab_fees'), icon: CreditCard },
+              { id: 'remarks', label: t('tab_remarks'), icon: MessageSquare },
+              { id: 'report_card', label: t('tab_report_card'), icon: Award },
+              { id: 'attendance', label: t('tab_attendance'), icon: Calendar },
+              { id: 'id_card', label: t('tab_id_card'), icon: GraduationCap },
             ].map(tab => (
               <button
                 key={tab.id}
@@ -252,195 +271,197 @@ export const StudentDashboard: React.FC = () => {
       {/* Main Content Area */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-28 md:pb-12 space-y-6">
 
-        {/* TAB 1: NATIVE UPI FEE PAYMENT & RECEIPTS (MODULE A) */}
+        {/* TAB 1: NATIVE UPI FEE PAYMENT & TRANSPARENT LEDGER */}
         {activeTab === 'fees' && (
           <div className="space-y-6">
             {/* Step-by-Step Payment Notice Card (Pre-Payment Instructions) */}
             <div className="apple-card p-5 rounded-3xl bg-gradient-to-r from-amber-50/90 via-orange-50/70 to-amber-50/90 border border-amber-200/80 text-amber-950 space-y-3 shadow-sm">
               <div className="flex items-center gap-2 font-black text-xs uppercase tracking-wider text-amber-900">
                 <ShieldCheck className="w-4 h-4 text-amber-700" />
-                <span>शुल्क भुगतान निर्देश: निर्बाध सत्यापन के लिए 3 आवश्यक कदम</span>
+                <span>{language === 'hi' ? 'शुल्क भुगतान एवं सत्यापन निर्देश: 3 आवश्यक चरण' : 'Fee Payment & Anti-Fraud Verification Instructions'}</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs leading-snug">
                 <div className="p-3 bg-white/80 rounded-2xl border border-amber-200/60 shadow-xs">
                   <span className="inline-block w-5 h-5 rounded-full bg-amber-200 text-amber-900 font-extrabold text-[11px] text-center leading-5 mr-1.5 mb-1">1</span>
-                  <strong className="text-slate-900">UPI द्वारा सटीक भुगतान:</strong>
-                  <p className="text-[11px] text-slate-600 mt-1">नीचे दिए गए बटन से GPay, PhonePe या Paytm खोलें अथवा QR कोड स्कैन करके भुगतान करें।</p>
+                  <strong className="text-slate-900">{language === 'hi' ? 'वेब क्यूआर कोड स्कैन करें:' : 'Scan Direct Web QR Code:'}</strong>
+                  <p className="text-[11px] text-slate-600 mt-1">
+                    {language === 'hi' 
+                      ? 'वेबसाइट पर सीधे प्रदर्शित QR कोड को अपने किसी भी UPI ऐप (GPay, PhonePe, Paytm) से स्कैन करके भुगतान करें।'
+                      : 'Scan the dynamic QR code shown below with any UPI App (GPay, PhonePe, Paytm).'}
+                  </p>
                 </div>
                 <div className="p-3 bg-white/80 rounded-2xl border border-amber-200/60 shadow-xs">
                   <span className="inline-block w-5 h-5 rounded-full bg-amber-200 text-amber-900 font-extrabold text-[11px] text-center leading-5 mr-1.5 mb-1">2</span>
-                  <strong className="text-slate-900">12-अंकों का UTR नंबर:</strong>
-                  <p className="text-[11px] text-slate-600 mt-1">भुगतान होते ही बैंक ऐप से 12 अंकों का <strong>UPI Reference / UTR No.</strong> कॉपी कर लें।</p>
+                  <strong className="text-slate-900">{language === 'hi' ? '12-अंकों का UTR नंबर भरें:' : 'Enter 12-Digit Bank UTR:'}</strong>
+                  <p className="text-[11px] text-slate-600 mt-1">
+                    {language === 'hi'
+                      ? 'भुगतान होते ही बैंक ऐप से 12 अंकों का UPI Reference / UTR No. कॉपी करके नीचे फॉर्म में दर्ज करें।'
+                      : 'Copy the 12-digit UPI Reference / UTR number from your banking app.'}
+                  </p>
                 </div>
                 <div className="p-3 bg-white/80 rounded-2xl border border-amber-200/60 shadow-xs">
                   <span className="inline-block w-5 h-5 rounded-full bg-amber-200 text-amber-900 font-extrabold text-[11px] text-center leading-5 mr-1.5 mb-1">3</span>
-                  <strong className="text-slate-900">स्क्रीनशॉट अपलोड:</strong>
-                  <p className="text-[11px] text-slate-600 mt-1">सक्सेसफुल पेमेंट स्क्रीन का स्क्रीनशॉट यहाँ अपलोड करें। एडमिन तुरंत स्टेटमेंट से मिलान करेगा।</p>
+                  <strong className="text-slate-900">{language === 'hi' ? 'अकाउंटेंट सत्यापन व रसीद:' : 'Accountant Verification:'}</strong>
+                  <p className="text-[11px] text-slate-600 mt-1">
+                    {language === 'hi'
+                      ? 'स्कूल अकाउंटेंट बैंक स्टेटमेंट से UTR का मिलान करेगा। वेरिफाई होते ही रसीद तुरंत जनरेट होगी।'
+                      : 'School Accountant verifies against bank statement to approve and generate official receipt.'}
+                  </p>
                 </div>
               </div>
             </div>
 
+            {/* Mobile App Notice / Banner */}
+            <div className="apple-card p-4 rounded-3xl bg-gradient-to-r from-blue-500/10 via-indigo-500/10 to-purple-500/10 border border-blue-200/60 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-md">
+                  <Smartphone className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-xs sm:text-sm font-extrabold text-slate-900">
+                    {language === 'hi' ? '📱 आधिकारिक SVM स्कूल मोबाइल ऐप (Android APK)' : '📱 Official SVM School Android App (APK)'}
+                  </h4>
+                  <p className="text-[11px] text-slate-600">
+                    {language === 'hi' 
+                      ? 'मोबाइल ऐप में UPI इंटेंट सीधे असली पेमेंट ऐप्स (GPay, PhonePe) को ऑटो-डिटेक्ट करके खोलता है। वेब पर डायरेक्ट QR स्कैन उपलब्ध है।'
+                      : 'Native app verifies installed UPI apps (GPay, PhonePe) via intent. On Web, use the direct QR code.'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => alert(language === 'hi' ? 'SVM School ERP Android App (v2.4 APK) डाउनलोड होना शुरू हो गया है!' : 'SVM School ERP Android App (v2.4 APK) download started!')}
+                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow transition-all shrink-0 self-stretch sm:self-auto justify-center"
+              >
+                <Download className="w-4 h-4" />
+                <span>{language === 'hi' ? 'ऐप डाउनलोड करें (APK)' : 'Download App (APK)'}</span>
+              </button>
+            </div>
+
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* Left Column: Direct UPI Payment Card */}
+              {/* Left Column: Direct UPI Payment Card & Head Selection */}
               <div className="lg:col-span-7 apple-card p-6 rounded-3xl space-y-6">
                 <div className="border-b border-slate-100 pb-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-700">
                       <CreditCard className="w-4 h-4" />
-                      <span>School Tuition Fee Portal</span>
+                      <span>{t('fee_portal_title')}</span>
                     </div>
                     {/* Due Date Badge */}
                     <span className="px-3 py-1 rounded-full bg-blue-50 border border-blue-200/60 text-blue-800 text-[11px] font-bold">
-                      नियत तारीख: {dueDateDay} दिसंबर 2026
+                      {language === 'hi' ? `नियत तारीख: ${dueDateDay} तारीख` : `Due Date: 10th of Month`}
                     </span>
                   </div>
                   <h3 className="text-base font-bold text-slate-900 mt-1">
-                    मासिक एवं अग्रिम (Advance) स्कूल फीस भुगतान
+                    {language === 'hi' ? 'मासिक एवं अन्य स्कूल फीस भुगतान' : 'Tuition & Custom School Fee Payment'}
                   </h3>
                   <p className="text-xs text-slate-500">
                     School UPI VPA: <strong className="font-mono text-slate-800">{data.settings.upi_id}</strong>
                   </p>
                 </div>
 
-                {/* Month Dropdown: कब तक की फीस जमा करनी है */}
+                {/* Individual Fee Month / Fee Head Dropdown (Direct per-item fee display) */}
                 <div className="space-y-3">
                   <div>
                     <label className="block text-xs font-extrabold text-slate-800 mb-1.5 flex items-center justify-between">
-                      <span>फीस कब तक जमा करनी है? (Pay Fee Up To Month):</span>
+                      <span>{language === 'hi' ? 'जमा करने हेतु फीस चुनें (Select Fee Head / Month):' : 'Select Fee Month / Fee Head:'}</span>
                       <span className="text-[11px] text-emerald-800 font-bold bg-emerald-100/80 px-2.5 py-0.5 rounded-full border border-emerald-300">
-                        {selectedMonthsCount} माह सम्मिलित
+                        {language === 'hi' ? 'माहवार / मद अनुसार' : 'Individual Heads'}
                       </span>
                     </label>
                     <div className="relative">
                       <select
-                        value={targetMonthId}
-                        onChange={e => setTargetMonthId(e.target.value)}
+                        value={selectedFeeOption}
+                        onChange={e => setSelectedFeeOption(e.target.value)}
                         className="w-full px-4 py-3 rounded-2xl border-2 border-emerald-600 bg-white text-slate-900 font-extrabold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-sm appearance-none cursor-pointer pr-10"
                       >
-                        <option value="2026-12">
-                          दिसंबर 2026 तक (चालू देय माह) — ₹{baseMonthlyFee}
-                        </option>
-                        <option value="2027-01">
-                          जनवरी 2027 तक (2 माह: दिसंबर + जनवरी) — ₹{baseMonthlyFee * 2}
-                        </option>
-                        <option value="2027-02">
-                          फरवरी 2027 तक (3 माह: दिसंबर + जनवरी + फरवरी [सहित जून शुल्क]) — ₹{baseMonthlyFee * 3}
-                        </option>
-                        <option value="2027-03">
-                          मार्च 2027 तक (4 माह: सत्र 2026-27 सम्पूर्ण क्लीयरेंस) — ₹{baseMonthlyFee * 4}
-                        </option>
+                        <optgroup label="नियमित मासिक ट्यूशन फीस (Monthly Tuition Fees)">
+                          <option value="fee_10a_dec">दिसंबर 2026 — ₹2450 (चालू देय माह)</option>
+                          <option value="fee_10a_jan">जनवरी 2027 — ₹2450 (अग्रिम माह)</option>
+                          <option value="fee_10a_feb">फरवरी 2027 — ₹2450 (अग्रिम माह)</option>
+                          <option value="fee_10a_mar">मार्च 2027 — ₹2450 (सत्र समाप्ति)</option>
+                        </optgroup>
+                        <optgroup label="विशेष परीक्षा व गतिविधि शुल्क (Exam & Event Fees)">
+                          <option value="fee_10a_preboard">कक्षा 10 प्री-बोर्ड परीक्षा शुल्क — ₹600</option>
+                          <option value="fee_10a_sports_day">वार्षिक खेलकूद महोत्सव शुल्क — ₹350</option>
+                        </optgroup>
+                        <optgroup label="संयुक्त अग्रिम भुगतान (Combo Advance Clearance)">
+                          <option value="combo_2months">दिसंबर 2026 + जनवरी 2027 (2 माह) — ₹4900</option>
+                          <option value="combo_full_session">संपूर्ण सत्र क्लीयरेंस (दिसंबर-मार्च + परीक्षा + खेल) — ₹10750</option>
+                        </optgroup>
                       </select>
                       <ChevronDown className="w-5 h-5 text-emerald-700 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     </div>
                   </div>
 
-                  {/* School Alternate Vacation Fee Policy Note (ग्रीष्मावकाश समायोजन नियम) */}
-                  <div className="p-3.5 bg-emerald-50/80 rounded-2xl border border-emerald-200/80 text-[11px] text-emerald-950 space-y-1.5 leading-snug">
-                    <div className="flex items-center gap-1.5 font-bold text-emerald-950 text-xs">
-                      <Calendar className="w-4 h-4 text-emerald-700 shrink-0" />
-                      <span>स्कूल शुल्क नियम: ग्रीष्मावकाश समायोजन प्रणाली (Standard 9-Installment Model)</span>
+                  {/* Selected Fee Head Detail Card */}
+                  <div className="p-4 bg-emerald-50/70 rounded-2xl border border-emerald-200/80 space-y-2">
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <h4 className="font-extrabold text-slate-900 text-sm">{selectedFeeTitle}</h4>
+                        <p className="text-xs text-slate-600 mt-0.5">{selectedFeeNote}</p>
+                      </div>
+                      <span className="text-base font-black text-emerald-800">₹{selectedFeeAmount}</span>
                     </div>
-                    <p className="text-emerald-900/90 text-[11px]">
-                      स्कूलों में कक्षाएं जुलाई से मार्च तक चलती हैं। ग्रीष्मकालीन अवकाश <strong>(अप्रैल, मई, जून)</strong> की फीस नियमानुसार 3 महीनों में अल्टरनेट रूप से सम्मिलित रहती है:
+
+                    {/* Breakdown Summary */}
+                    <div className="pt-2 border-t border-emerald-200/60 flex justify-between text-xs">
+                      <span className="text-slate-600">
+                        {lateFeeAmount > 0 ? (
+                          <span className="text-rose-600 font-semibold">विलंब शुल्क (+₹{lateFeeAmount})</span>
+                        ) : (
+                          <span className="text-emerald-700">विलंब शुल्क: ₹0 (समय पर)</span>
+                        )}
+                      </span>
+                      <div className="font-extrabold text-slate-900">
+                        <span>कुल देय (Payable): </span>
+                        <span className="text-emerald-800 text-sm font-black">₹{totalPayableAmount}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Direct Dynamic Scannable Web QR Code Section */}
+                <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4 text-center">
+                  <div className="flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-800">
+                    <QrCode className="w-4 h-4 text-emerald-700" />
+                    <span>{language === 'hi' ? 'वेबसाइट पर डायरेक्ट UPI QR कोड' : 'Direct Scannable Web UPI QR Code'}</span>
+                  </div>
+                  
+                  <div className="p-3 bg-white rounded-2xl border-2 border-emerald-600 inline-block shadow-inner mx-auto">
+                    <QRCodeSVG value={upiIntentLink} size={160} />
+                  </div>
+
+                  <div className="text-xs text-slate-600 space-y-1">
+                    <p className="font-bold text-slate-800">
+                      {language === 'hi' ? 'फोन से QR कोड स्कैन करें और राशि का भुगतान करें' : 'Scan this QR code using GPay / PhonePe / Paytm / BHIM'}
                     </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-0.5 text-[10.5px]">
-                      <div className="bg-white/90 p-2 rounded-xl border border-emerald-200/70 shadow-2xs">
-                        <span className="font-bold text-slate-900 block">• सितंबर किस्त</span>
-                        <span className="text-slate-500">अप्रैल अवकाश शुल्क शामिल</span>
-                      </div>
-                      <div className="bg-white/90 p-2 rounded-xl border border-emerald-200/70 shadow-2xs">
-                        <span className="font-bold text-slate-900 block">• दिसंबर किस्त</span>
-                        <span className="text-slate-500">मई अवकाश शुल्क शामिल</span>
-                      </div>
-                      <div className="bg-white/90 p-2 rounded-xl border border-emerald-200/70 shadow-2xs">
-                        <span className="font-bold text-slate-900 block">• फरवरी किस्त</span>
-                        <span className="text-slate-500">जून अवकाश शुल्क शामिल</span>
-                      </div>
-                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      UPI ID: <strong className="font-mono text-slate-800">{data.settings.upi_id}</strong> • राशि: <strong className="text-emerald-700 font-bold">₹{totalPayableAmount}</strong>
+                    </p>
                   </div>
-                </div>
 
-                {/* Active Fee Months Breakdown Table */}
-                <div className="space-y-2">
-                  <span className="block text-xs font-bold text-slate-800">
-                    चयनित महीनों का विवरण (Included Months Summary):
-                  </span>
-                  <div className="rounded-2xl border border-slate-200/80 overflow-hidden divide-y divide-slate-100 bg-slate-50/50 text-xs">
-                    {activeFeeMonths.map((m, idx) => (
-                      <div key={m.id} className="p-3 flex justify-between items-center bg-white/70">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px] flex items-center justify-center">
-                              {idx + 1}
-                            </span>
-                            <span className="font-bold text-slate-900 text-xs">{m.labelHindi}</span>
-                            <span className="px-2 py-0.2 rounded-full text-[9px] font-extrabold bg-slate-100 text-slate-600 border border-slate-200">
-                              {m.tag}
-                            </span>
-                          </div>
-                          <p className="text-[10px] text-slate-500 mt-0.5 ml-7">
-                            {m.vacationNote}
-                          </p>
-                        </div>
-                        <span className="font-extrabold text-slate-900 text-sm">₹{m.baseAmount}</span>
-                      </div>
-                    ))}
-
-                    {/* Breakdown Summary footer */}
-                    <div className="p-3.5 bg-slate-50 space-y-1.5 text-xs">
-                      <div className="flex justify-between text-slate-600">
-                        <span>कुल मासिक फीस ({selectedMonthsCount} माह × ₹{baseMonthlyFee}):</span>
-                        <span className="font-bold text-slate-900">₹{subtotalFee}</span>
-                      </div>
-
-                      {lateFeeAmount > 0 ? (
-                        <div className="flex justify-between text-rose-600 font-semibold">
-                          <span>विलंब शुल्क / Late Fine ({dueDateDay} तारीख के बाद भुगतान):</span>
-                          <span>+₹{lateFeeAmount}</span>
-                        </div>
-                      ) : (
-                        <div className="flex justify-between text-emerald-700 text-[11px] font-medium">
-                          <span>विलंब शुल्क: ₹0 (समय पर भुगतान)</span>
-                          <span className="font-bold text-emerald-800">लागू नहीं</span>
-                        </div>
-                      )}
-
-                      <div className="pt-2 border-t border-slate-200 flex justify-between text-sm font-black text-slate-900">
-                        <span>कुल देय राशि (Total Payable):</span>
-                        <span className="text-emerald-800 text-base">₹{totalPayableAmount}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* UPI Intent Deep Link Actions */}
-                <div className="space-y-3">
+                  {/* Fallback Intent link button */}
                   <a
                     href={upiIntentLink}
-                    className="w-full py-3.5 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white font-bold rounded-2xl text-sm shadow-md flex items-center justify-center gap-2 transition-all"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white font-bold rounded-xl text-xs shadow-sm transition-all"
                   >
-                    <CreditCard className="w-5 h-5" />
-                    <span>Pay ₹{totalPayableAmount} via UPI (GPay / PhonePe / Paytm)</span>
+                    <CreditCard className="w-4 h-4" />
+                    <span>Pay ₹{totalPayableAmount} via Mobile UPI Intent</span>
                   </a>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowQrModal(true)}
-                    className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold rounded-2xl text-xs flex items-center justify-center gap-2 transition-colors"
-                  >
-                    <QrCode className="w-4 h-4 text-emerald-700" />
-                    <span>Show Dynamic UPI QR Code for Desktop / Phone Scanning</span>
-                  </button>
                 </div>
 
                 {/* Screenshot & UTR Upload Form */}
                 <form onSubmit={handleSubmitProof} className="pt-4 border-t border-slate-200/90 space-y-4 text-xs">
                   <div>
-                    <h4 className="font-bold text-slate-900 text-sm">
-                      भुगतान का प्रमाण (UTR व स्क्रीनशॉट) सबमिट करें
+                    <h4 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4 text-emerald-700" />
+                      <span>{language === 'hi' ? 'भुगतान का प्रमाण (UTR व स्क्रीनशॉट) सबमिट करें' : 'Submit Payment Proof (UTR & Screenshot)'}</span>
                     </h4>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      UPI भुगतान पूरा करने के तुरंत बाद 12-अंकों का UTR नंबर भरें और रसीद का स्क्रीनशॉट जोड़ें।
+                      {language === 'hi' 
+                        ? 'भुगतान करने के उपरांत बैंक का 12-अंकों का UTR नंबर भरें। अकाउंटेंट स्टेटमेंट से चेक करके रसीद स्वीकृत करेगा।'
+                        : 'Submit 12-digit UTR and screenshot for accountant verification.'}
                     </p>
                   </div>
 
@@ -460,7 +481,7 @@ export const StudentDashboard: React.FC = () => {
 
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">
-                      भुगतान स्क्रीनशॉट (अपने फोन/कंप्यूटर से फोटो चुनें) *
+                      {language === 'hi' ? 'भुगतान स्क्रीनशॉट (Payment Screenshot) *' : 'Payment Screenshot *'}
                     </label>
                     <div className="flex items-center gap-3">
                       <label className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-xl cursor-pointer font-bold text-slate-700 flex items-center gap-2 transition-colors">
@@ -494,14 +515,27 @@ export const StudentDashboard: React.FC = () => {
                     type="submit"
                     className="w-full py-3 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-2xl text-xs shadow-md transition-all"
                   >
-                    Submit Proof for School Admin Verification
+                    {language === 'hi' ? 'सत्यापन हेतु सबमिट करें (Submit for Verification)' : 'Submit for Accountant Verification'}
                   </button>
                 </form>
               </div>
 
-              {/* Right Column: Payment History & Receipts */}
+              {/* Right Column: Full Past Payment History & Transparency Ledger */}
               <div className="lg:col-span-5 apple-card p-6 rounded-3xl space-y-4">
-                <h3 className="text-sm font-bold text-slate-900">Payment History & Receipts</h3>
+                <div className="border-b border-slate-100 pb-3 flex justify-between items-center">
+                  <div>
+                    <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                      <Building className="w-4 h-4 text-emerald-700" />
+                      <span>{language === 'hi' ? 'पारदर्शी फीस भुगतान लेजर' : 'Transparent Fee Payment Ledger'}</span>
+                    </h3>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      {language === 'hi' ? 'काउंटर नकद एवं ऑनलाइन UPI भुगतानों का पूर्ण इतिहास' : 'Complete history of Counter & Online payments'}
+                    </p>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
+                    {myPayments.length} Records
+                  </span>
+                </div>
 
                 {myPayments.length === 0 ? (
                   <div className="py-8 text-center text-xs text-slate-400">
@@ -510,46 +544,83 @@ export const StudentDashboard: React.FC = () => {
                 ) : (
                   <div className="space-y-3">
                     {myPayments.map(p => (
-                      <div key={p.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2 text-xs">
-                        <div className="flex justify-between items-center">
-                          <span className="font-bold text-slate-900 text-sm">₹{p.amount_paid}</span>
-                          <span className={`px-2.5 py-0.5 rounded-full font-bold text-[10px] ${
-                            p.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-800' : p.status === 'PENDING' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'
+                      <div key={p.id} className="p-4 rounded-2xl border border-slate-200 bg-white shadow-xs space-y-2 text-xs">
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <span className="font-extrabold text-slate-900 text-sm block">₹{p.amount_paid}</span>
+                            <span className="text-[11px] font-semibold text-slate-700">
+                              {p.month_name || 'Tuition Fee'}
+                            </span>
+                          </div>
+                          
+                          {/* Payment Mode Badge (Counter vs Online) */}
+                          <span className={`px-2.5 py-0.5 rounded-full font-extrabold text-[10px] ${
+                            p.payment_mode === 'COUNTER_CASH'
+                              ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                              : p.payment_mode === 'COUNTER_POS'
+                              ? 'bg-blue-100 text-blue-900 border border-blue-300'
+                              : 'bg-purple-100 text-purple-900 border border-purple-300'
                           }`}>
-                            {p.status}
+                            {p.payment_mode === 'COUNTER_CASH' 
+                              ? '🏫 काउंटर नकद (Cash)' 
+                              : p.payment_mode === 'COUNTER_POS' 
+                              ? '💳 काउंटर POS कार्ड' 
+                              : '⚡ ऑनलाइन UPI'}
                           </span>
                         </div>
-                        <div className="text-slate-500 text-[11px]">
-                          UTR: <span className="font-mono font-semibold text-slate-700">{p.utr_number}</span>
+
+                        <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 pt-1 border-t border-slate-100">
+                          <div>
+                            <span className="text-slate-400 block">भुगतान तारीख / Date:</span>
+                            <span className="font-medium text-slate-800">{p.created_at?.substring(0, 10)}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400 block">रसीद / Receipt No:</span>
+                            <span className="font-mono font-bold text-emerald-800">{p.receipt_no || 'प्रक्रियाधीन'}</span>
+                          </div>
+                          <div className="col-span-2">
+                            <span className="text-slate-400 block">UTR / Counter Ref:</span>
+                            <span className="font-mono text-slate-700 font-semibold">{p.utr_number}</span>
+                          </div>
                         </div>
-                        {p.receipt_no && (
-                          <div className="text-emerald-700 font-bold text-[11px]">
-                            Receipt No: {p.receipt_no}
+
+                        {p.admin_remark && (
+                          <div className="p-2 bg-slate-50 rounded-xl text-[10px] text-slate-600 italic">
+                            ✓ {p.admin_remark}
                           </div>
                         )}
 
-                        {p.status === 'APPROVED' && (
-                          <div className="pt-2 flex gap-2">
-                            <button
-                              onClick={() => setPrintReceiptPayment(p)}
-                              className="flex-1 py-1.5 bg-emerald-700 text-white rounded-lg font-bold text-xs flex items-center justify-center gap-1 shadow-sm"
-                            >
-                              <Printer className="w-3.5 h-3.5" />
-                              <span>Print Receipt</span>
-                            </button>
-                            <button
-                              onClick={() => {
-                                if (studentProfile?.parent_phone) {
-                                  sendReceiptWhatsApp(currentUser?.full_name || '', p.receipt_no || 'REC', p.amount_paid, studentProfile.parent_phone, data.settings.name);
-                                }
-                              }}
-                              className="px-2.5 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold"
-                              title="Send to WhatsApp"
-                            >
-                              <Send className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
+                        <div className="pt-2 flex items-center justify-between">
+                          <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] flex items-center gap-1 ${
+                            p.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-800' : p.status === 'PENDING' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'
+                          }`}>
+                            {p.status === 'APPROVED' && <CheckCheck className="w-3 h-3 text-emerald-600" />}
+                            <span>{p.status}</span>
+                          </span>
+
+                          {p.status === 'APPROVED' && (
+                            <div className="flex gap-1.5">
+                              <button
+                                onClick={() => setPrintReceiptPayment(p)}
+                                className="px-3 py-1 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold text-xs flex items-center gap-1 shadow-xs transition-colors"
+                              >
+                                <Printer className="w-3 h-3" />
+                                <span>{language === 'hi' ? 'रसीद प्रिंट' : 'Print Receipt'}</span>
+                              </button>
+                              <button
+                                onClick={() => {
+                                  if (studentProfile?.parent_phone) {
+                                    sendReceiptWhatsApp(currentUser?.full_name || '', p.receipt_no || 'REC', p.amount_paid, studentProfile.parent_phone, data.settings.name);
+                                  }
+                                }}
+                                className="px-2 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold hover:bg-emerald-100 transition-colors"
+                                title="Send to WhatsApp"
+                              >
+                                <Send className="w-3 h-3" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -559,7 +630,79 @@ export const StudentDashboard: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 2: PRINT-READY A4 CBSE REPORT CARD (MODULE D) */}
+        {/* TAB 2: STUDENT REMARKS (ACADEMIC PROGRESS, BEHAVIOR, CONDUCT) - REPLACES HOMEWORK */}
+        {activeTab === 'remarks' && (
+          <div className="space-y-6">
+            <div className="apple-card p-6 rounded-3xl bg-white border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <MessageSquare className="w-5 h-5 text-emerald-700" />
+                  <span>{language === 'hi' ? 'अध्यापक टिप्पणियां एवं मूल्यांकन (Teacher Remarks)' : 'Student Remarks & Performance Feedback'}</span>
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {language === 'hi'
+                    ? 'विषय अध्यापकों द्वारा छात्र के शैक्षणिक प्रदर्शन, कक्षा सहभागिता, अनुशासन व आचरण पर आधिकारिक टिप्पणियां।'
+                    : 'Official teacher evaluations covering academic growth, discipline, and conduct.'}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                  {myRemarks.length} {language === 'hi' ? 'सक्रिय टिप्पणियां' : 'Active Remarks'}
+                </span>
+              </div>
+            </div>
+
+            {myRemarks.length === 0 ? (
+              <div className="apple-card p-12 text-center text-slate-400 space-y-2">
+                <MessageSquare className="w-10 h-10 mx-auto text-slate-300" />
+                <p className="text-sm font-semibold text-slate-600">
+                  {language === 'hi' ? 'वर्तमान में कोई नई टिप्पणी उपलब्ध नहीं है।' : 'No remarks recorded yet.'}
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {myRemarks.map(rmk => (
+                  <div 
+                    key={rmk.id} 
+                    className="apple-card p-5 rounded-3xl border border-slate-200/90 bg-white hover:shadow-md transition-all space-y-3"
+                  >
+                    <div className="flex justify-between items-start">
+                      <div className="space-y-0.5">
+                        <span className={`px-2.5 py-0.5 rounded-full font-extrabold text-[10px] uppercase tracking-wider ${
+                          rmk.type === 'APPRECIATION'
+                            ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                            : rmk.type === 'ACADEMIC'
+                            ? 'bg-blue-100 text-blue-900 border border-blue-300'
+                            : rmk.type === 'DISCIPLINE'
+                            ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                            : 'bg-purple-100 text-purple-900 border border-purple-300'
+                        }`}>
+                          {rmk.type}
+                        </span>
+                        <h4 className="font-extrabold text-slate-900 text-sm mt-1">{rmk.title}</h4>
+                      </div>
+                      <span className="text-[10px] text-slate-400 font-medium shrink-0">{rmk.created_at}</span>
+                    </div>
+
+                    <p className="text-xs text-slate-700 leading-relaxed bg-slate-50/70 p-3 rounded-2xl border border-slate-100">
+                      "{rmk.remark}"
+                    </p>
+
+                    <div className="flex justify-between items-center text-[11px] text-slate-500 pt-1 border-t border-slate-100">
+                      <span className="font-semibold text-slate-800">
+                        👨‍🏫 {rmk.teacher_name} {rmk.subject ? `(${rmk.subject})` : ''}
+                      </span>
+                      <span className="text-[10px] text-emerald-700 font-bold">✓ Verified by Teacher</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 3: PRINT-READY A4 CBSE REPORT CARD (MODULE D) */}
         {activeTab === 'report_card' && (
           <div className="space-y-6">
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 no-print">
@@ -707,7 +850,7 @@ export const StudentDashboard: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 3: ATTENDANCE CALENDAR & PERCENTAGE */}
+        {/* TAB 4: ATTENDANCE CALENDAR & PERCENTAGE */}
         {activeTab === 'attendance' && (
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
             <div className="border-b border-slate-100 pb-3">
@@ -735,7 +878,7 @@ export const StudentDashboard: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 4: STUDENT ID CARD VIEW */}
+        {/* TAB 5: STUDENT ID CARD VIEW */}
         {activeTab === 'id_card' && (
           <div className="space-y-6">
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 no-print">
@@ -748,6 +891,7 @@ export const StudentDashboard: React.FC = () => {
                   Official verifiable digital student identity card with anti-counterfeiting texture, hologram and orientation options.
                 </p>
               </div>
+
               <button
                 onClick={() => window.print()}
                 className="px-5 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-md transition-all shrink-0"
@@ -772,84 +916,7 @@ export const StudentDashboard: React.FC = () => {
             </div>
           </div>
         )}
-
-        {/* TAB 5: HOMEWORK & NOTICES (MODULE F) */}
-        {activeTab === 'homework' && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-emerald-700" />
-                <span>Daily Homework Assignments</span>
-              </h3>
-
-              {myHomework.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-400">
-                  No homework pending for today!
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {myHomework.map(item => (
-                    <div key={item.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2 text-xs">
-                      <div className="flex justify-between items-start">
-                        <h4 className="font-bold text-slate-900 text-sm">{item.title}</h4>
-                        <span className="text-[10px] text-slate-400">{item.created_at}</span>
-                      </div>
-                      <p className="text-slate-600 leading-relaxed">{item.description}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <Bell className="w-4 h-4 text-purple-700" />
-                <span>School Notices & Holiday Circulars</span>
-              </h3>
-
-              <div className="space-y-3">
-                {schoolNotices.map(notice => (
-                  <div key={notice.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2 text-xs">
-                    <div className="flex justify-between items-start">
-                      <h4 className="font-bold text-slate-900 text-sm">{notice.title}</h4>
-                      <span className="text-[10px] text-slate-400">{notice.created_at}</span>
-                    </div>
-                    <p className="text-slate-600 leading-relaxed">{notice.description}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
       </div>
-
-      {/* QR Code Modal for Desktop UPI Payments */}
-      {showQrModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-2xl text-center">
-            <h4 className="text-base font-bold text-slate-900">Scan QR Code to Pay Fee</h4>
-            <p className="text-xs text-slate-500">
-              Open Any UPI App (GPay / PhonePe / Paytm / BHIM) and scan this QR code:
-            </p>
-
-            <div className="p-4 bg-white rounded-2xl border-2 border-emerald-600 inline-block shadow-inner">
-              <QRCodeSVG value={upiIntentLink} size={200} />
-            </div>
-
-            <div className="text-xs text-slate-700 space-y-1">
-              <p>Amount: <strong className="text-emerald-700 font-bold text-sm">₹{totalPayableAmount}</strong></p>
-              <p>UPI ID: <strong className="font-mono">{data.settings.upi_id}</strong></p>
-            </div>
-
-            <button
-              onClick={() => setShowQrModal(false)}
-              className="w-full py-2.5 bg-slate-800 text-white rounded-xl text-xs font-bold"
-            >
-              Done / Close
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Printable Receipt Modal */}
       {printReceiptPayment && (
@@ -871,8 +938,22 @@ export const StudentDashboard: React.FC = () => {
                 <strong className="font-mono text-slate-900">{printReceiptPayment.receipt_no}</strong>
               </div>
               <div className="flex justify-between">
+                <span>Payment Mode:</span>
+                <span className="font-bold text-slate-900">
+                  {printReceiptPayment.payment_mode === 'COUNTER_CASH'
+                    ? 'School Fee Counter (Cash)'
+                    : printReceiptPayment.payment_mode === 'COUNTER_POS'
+                    ? 'Counter POS Debit Card'
+                    : 'Online UPI Transfer'}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>Fee Description:</span>
+                <span className="font-semibold text-slate-800">{printReceiptPayment.month_name || 'Tuition Fee'}</span>
+              </div>
+              <div className="flex justify-between">
                 <span>Date & Time:</span>
-                <span>{printReceiptPayment.verified_at}</span>
+                <span>{printReceiptPayment.verified_at || printReceiptPayment.created_at}</span>
               </div>
               <div className="flex justify-between">
                 <span>Student Name:</span>
@@ -887,7 +968,7 @@ export const StudentDashboard: React.FC = () => {
                 <span>{studentClass?.name} - {studentClass?.section}</span>
               </div>
               <div className="flex justify-between">
-                <span>UPI UTR No:</span>
+                <span>Reference / UTR No:</span>
                 <span className="font-mono font-semibold">{printReceiptPayment.utr_number}</span>
               </div>
               <div className="pt-2 border-t border-slate-200 flex justify-between font-bold text-sm text-emerald-800">
@@ -918,10 +999,10 @@ export const StudentDashboard: React.FC = () => {
       <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-2xl border-t border-slate-200/90 shadow-[0_-4px_25px_rgba(0,0,0,0.08)] px-2 py-1.5 flex justify-around items-center no-print">
         {[
           { id: 'fees', label: 'Fees', icon: CreditCard },
+          { id: 'remarks', label: 'Remarks', icon: MessageSquare },
           { id: 'report_card', label: 'Report', icon: Award },
           { id: 'attendance', label: 'Attendance', icon: Calendar },
           { id: 'id_card', label: 'ID Card', icon: GraduationCap },
-          { id: 'homework', label: 'Homework', icon: BookOpen },
         ].map(tab => {
           const isActive = activeTab === tab.id;
           return (

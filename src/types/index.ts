@@ -2,7 +2,7 @@
 // TYPES FOR INDIAN SCHOOL ERP & PUBLIC WEBSITE
 // ==========================================================
 
-export type UserRole = 'ADMIN' | 'TEACHER' | 'STUDENT';
+export type UserRole = 'ADMIN' | 'ACCOUNTANT' | 'TEACHER' | 'STUDENT';
 
 export interface SchoolSettings {
   id: string;
@@ -112,6 +112,8 @@ export interface FeeStructure {
   class_id: string;
   session_id: string;
   title: string;
+  month?: string;
+  type?: 'TUITION' | 'EXAM' | 'EVENT' | 'SPORTS' | 'OTHER';
   amount: number;
   due_date: string;
 }
@@ -125,11 +127,25 @@ export interface FeePayment {
   late_fine: number;
   utr_number: string;
   screenshot_url?: string;
-  submitted_by_role: 'STUDENT' | 'TEACHER' | 'ADMIN';
+  payment_mode?: 'UPI' | 'COUNTER_CASH' | 'COUNTER_POS' | 'BANK_TRANSFER';
+  month_name?: string;
+  submitted_by_role: 'STUDENT' | 'TEACHER' | 'ADMIN' | 'ACCOUNTANT';
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
   admin_remark?: string;
   receipt_no?: string;
   verified_at?: string;
+  created_at: string;
+}
+
+export interface StudentRemark {
+  id: string;
+  student_id: string;
+  teacher_id: string;
+  teacher_name: string;
+  subject?: string;
+  type: 'ACADEMIC' | 'DISCIPLINE' | 'APPRECIATION' | 'ATTENDANCE_NOTICE';
+  title: string;
+  remark: string;
   created_at: string;
 }
 

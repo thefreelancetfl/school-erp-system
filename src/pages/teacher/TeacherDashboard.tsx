@@ -16,7 +16,9 @@ import {
   Sparkles,
   ShieldCheck,
   RefreshCw,
-  Video
+  Video,
+  MessageSquare,
+  Trash2
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../services/db';
@@ -28,7 +30,8 @@ import {
   Exam, 
   ExamMark, 
   ExamRemark,
-  StudentAttendance
+  StudentAttendance,
+  StudentRemark
 } from '../../types';
 import { getCurrentCoordinates, calculateDistanceMeters } from '../../utils/geo';
 import { captureWatermarkedSelfie } from '../../utils/camera';
@@ -44,7 +47,7 @@ export const TeacherDashboard: React.FC = () => {
   const teacherProfile = currentUser ? data.teachersProfile[currentUser.id] : null;
 
   // Active Tab
-  const [activeTab, setActiveTab] = useState<'attendance' | 'student_att' | 'marks' | 'fee_collection' | 'homework'>('attendance');
+  const [activeTab, setActiveTab] = useState<'attendance' | 'student_att' | 'marks' | 'fee_collection' | 'remarks'>('attendance');
 
   // GPS & Camera Selfie state
   const [gpsDistance, setGpsDistance] = useState<number | null>(null);
@@ -83,9 +86,12 @@ export const TeacherDashboard: React.FC = () => {
   const [feeUtr, setFeeUtr] = useState('');
   const [feeScreenshotUrl, setFeeScreenshotUrl] = useState('https://images.unsplash.com/photo-1559526324-4b87b5e36e44?w=500&auto=format&fit=crop&q=80');
 
-  // Homework Form
-  const [hwTitle, setHwTitle] = useState('');
-  const [hwDescription, setHwDescription] = useState('');
+  // Remarks Form
+  const [remarkStudentId, setRemarkStudentId] = useState('');
+  const [remarkType, setRemarkType] = useState<'ACADEMIC' | 'DISCIPLINE' | 'APPRECIATION' | 'ATTENDANCE_NOTICE'>('APPRECIATION');
+  const [remarkSubject, setRemarkSubject] = useState('Mathematics');
+  const [remarkTitle, setRemarkTitle] = useState('');
+  const [remarkText, setRemarkText] = useState('');
 
   // Initialize student attendance map
   useEffect(() => {
@@ -318,25 +324,31 @@ export const TeacherDashboard: React.FC = () => {
     alert('शुल्क सफलतापूर्वक सुपर एडमिन सत्यापन हेतु सबमिट कर दिया गया!');
   };
 
-  // 8. Homework Posting
-  const handlePostHomework = (e: React.FormEvent) => {
+  // 8. Student Remark Posting
+  const handlePostRemark = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!hwTitle || !hwDescription || !currentUser) return;
+    if (!remarkStudentId || !remarkTitle || !remarkText || !currentUser) {
+      alert('कृपया छात्र चुनें, शीर्षक एवं टिप्पणी दर्ज करें।');
+      return;
+    }
 
-    db.addHomeworkNotice({
-      id: `hw_${Date.now()}`,
-      type: 'HOMEWORK',
-      class_id: selectedClassId,
-      title: hwTitle,
-      description: hwDescription,
-      created_by: currentUser.id,
+    const newRemark: StudentRemark = {
+      id: `rmk_${Date.now()}`,
+      student_id: remarkStudentId,
+      teacher_id: currentUser.id,
+      teacher_name: currentUser.full_name,
+      subject: remarkSubject,
+      type: remarkType,
+      title: remarkTitle,
+      remark: remarkText,
       created_at: new Date().toISOString().replace('T', ' ').substring(0, 16)
-    });
+    };
 
-    setHwTitle('');
-    setHwDescription('');
+    db.addStudentRemark(newRemark);
+    setRemarkTitle('');
+    setRemarkText('');
     refresh();
-    alert('गृहकार्य कक्षा के लिए सफलतापूर्वक प्रकाशित कर दिया गया!');
+    alert('छात्र के लिए टिप्पणी (Teacher Remark) सफलतापूर्वक सबमिट कर दी गई!');
   };
 
   // Salary calculations for current teacher
@@ -394,7 +406,7 @@ export const TeacherDashboard: React.FC = () => {
               { id: 'student_att', label: 'Class Attendance', icon: Users },
               { id: 'marks', label: 'Marks & Remarks', icon: Award },
               { id: 'fee_collection', label: 'Offline Fees', icon: Upload },
-              { id: 'homework', label: 'Homework Board', icon: BookOpen },
+              { id: 'remarks', label: 'Student Remarks', icon: MessageSquare },
             ].map(tab => (
               <button
                 key={tab.id}
@@ -962,61 +974,153 @@ export const TeacherDashboard: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 5: HOMEWORK BOARD (MODULE F) */}
-        {activeTab === 'homework' && (
+        {/* TAB 5: STUDENT REMARKS (MODULE F) */}
+        {activeTab === 'remarks' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-emerald-700" />
-                <span>Post Daily Homework</span>
+                <MessageSquare className="w-4 h-4 text-emerald-700" />
+                <span>Post Student Remark (छात्र टिप्पणी दर्ज करें)</span>
               </h3>
 
-              <form onSubmit={handlePostHomework} className="space-y-4 text-xs">
+              <form onSubmit={handlePostRemark} className="space-y-4 text-xs">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Homework Subject & Topic</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Select Student (छात्र चुनें) *</label>
+                  <select
+                    value={remarkStudentId}
+                    onChange={e => setRemarkStudentId(e.target.value)}
+                    required
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                  >
+                    <option value="">-- छात्र चुनें --</option>
+                    {currentClassStudents.map(s => (
+                      <option key={s.id} value={s.id}>
+                        {s.full_name} (Roll: {data.studentsProfile[s.id]?.roll_no || '-'})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Remark Type (श्रेणी)</label>
+                    <select
+                      value={remarkType}
+                      onChange={e => setRemarkType(e.target.value as any)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-semibold"
+                    >
+                      <option value="APPRECIATION">🌟 Appreciation (प्रशंसा)</option>
+                      <option value="ACADEMIC">📚 Academic (शैक्षणिक)</option>
+                      <option value="DISCIPLINE">⚖️ Discipline (अनुशासन)</option>
+                      <option value="ATTENDANCE_NOTICE">📅 Attendance Notice (उपस्थिति)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Subject (विषय)</label>
+                    <input
+                      type="text"
+                      value={remarkSubject}
+                      onChange={e => setRemarkSubject(e.target.value)}
+                      placeholder="उदा. Mathematics"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Remark Title (शीर्षक) *</label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Maths Chapter 4 Exercise 4.2"
-                    value={hwTitle}
-                    onChange={e => setHwTitle(e.target.value)}
+                    placeholder="e.g. उत्कृष्ट प्रदर्शन / Excellent Math Progress"
+                    value={remarkTitle}
+                    onChange={e => setRemarkTitle(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Homework Instructions</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Detailed Feedback & Evaluation *</label>
                   <textarea
                     rows={4}
                     required
-                    placeholder="Detailed problems, questions, notebook submission date..."
-                    value={hwDescription}
-                    onChange={e => setHwDescription(e.target.value)}
+                    placeholder="छात्र के प्रदर्शन, गृहकार्य, अनुशासन अथवा सुधार हेतु विस्तृत टिप्पणी लिखें..."
+                    value={remarkText}
+                    onChange={e => setRemarkText(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                   />
                 </div>
 
                 <button
                   type="submit"
-                  className="w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-xs shadow-sm"
+                  className="w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-xs shadow-sm flex items-center justify-center gap-1.5"
                 >
-                  Post Homework for Class
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  <span>Submit Teacher Remark</span>
                 </button>
               </form>
             </div>
 
             <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
-              <h3 className="text-sm font-bold text-slate-900">Recent Class Homework Posts</h3>
+              <div className="flex justify-between items-center">
+                <h3 className="text-sm font-bold text-slate-900">Student Remarks Recorded</h3>
+                <span className="text-xs text-slate-500 font-semibold">
+                  {(data.studentRemarks || []).length} Total Remarks
+                </span>
+              </div>
+
               <div className="space-y-3">
-                {data.homeworkNotices.filter(n => n.type === 'HOMEWORK').map(item => (
-                  <div key={item.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2 text-xs">
-                    <div className="flex justify-between items-start">
-                      <h4 className="font-bold text-slate-900 text-sm">{item.title}</h4>
-                      <span className="text-[10px] text-slate-400">{item.created_at}</span>
-                    </div>
-                    <p className="text-slate-600 leading-relaxed">{item.description}</p>
+                {(!data.studentRemarks || data.studentRemarks.length === 0) ? (
+                  <div className="py-8 text-center text-xs text-slate-400">
+                    No remarks recorded yet.
                   </div>
-                ))}
+                ) : (
+                  data.studentRemarks.map(rmk => {
+                    const studentUser = data.users.find(u => u.id === rmk.student_id);
+                    return (
+                      <div key={rmk.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2 text-xs">
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-extrabold text-slate-900 text-sm">{rmk.title}</span>
+                              <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${
+                                rmk.type === 'APPRECIATION'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : rmk.type === 'ACADEMIC'
+                                  ? 'bg-blue-100 text-blue-800'
+                                  : rmk.type === 'DISCIPLINE'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-purple-100 text-purple-800'
+                              }`}>
+                                {rmk.type}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-600 mt-0.5">
+                              Student: <strong className="text-slate-900">{studentUser?.full_name || rmk.student_id}</strong> • Teacher: <strong>{rmk.teacher_name}</strong> {rmk.subject ? `(${rmk.subject})` : ''}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (window.confirm('Delete this remark?')) {
+                                db.deleteStudentRemark(rmk.id);
+                                refresh();
+                              }
+                            }}
+                            className="text-slate-400 hover:text-rose-600 p-1"
+                            title="Delete Remark"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <p className="text-slate-700 bg-white p-2.5 rounded-lg border border-slate-200/60 leading-relaxed">
+                          "{rmk.remark}"
+                        </p>
+                        <span className="text-[10px] text-slate-400 block">{rmk.created_at}</span>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
           </div>
@@ -1030,7 +1134,7 @@ export const TeacherDashboard: React.FC = () => {
           { id: 'student_att', label: 'Students', icon: Users },
           { id: 'marks', label: 'Marks', icon: Award },
           { id: 'fee_collection', label: 'Fees', icon: Upload },
-          { id: 'homework', label: 'Homework', icon: BookOpen },
+          { id: 'remarks', label: 'Remarks', icon: MessageSquare },
         ].map(tab => {
           const isActive = activeTab === tab.id;
           return (

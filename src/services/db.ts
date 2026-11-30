@@ -18,7 +18,8 @@ import {
   ExamMark,
   ExamRemark,
   HomeworkNotice,
-  InstagramPost
+  InstagramPost,
+  StudentRemark
 } from '../types';
 
 const STORAGE_KEY = 'school_erp_d1_database_v1';
@@ -39,6 +40,7 @@ export interface DatabaseState {
   examRemarks: ExamRemark[];
   homeworkNotices: HomeworkNotice[];
   instagramPosts: InstagramPost[];
+  studentRemarks: StudentRemark[];
 }
 
 // Initial Seed Data matching seed.sql
@@ -89,6 +91,17 @@ export const initialSeed: DatabaseState = {
       phone: '+91 9876543210',
       email: 'principal@svmsschool.edu.in',
       photo_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
+      is_active: 1
+    },
+    {
+      id: 'usr_accountant',
+      username: 'accountant1',
+      password_hash: 'accountant123',
+      role: 'ACCOUNTANT',
+      full_name: 'Shri Ramesh Verma (Senior Accountant)',
+      phone: '+91 9870001122',
+      email: 'accounts@svmsschool.edu.in',
+      photo_url: 'https://images.unsplash.com/photo-1556157382-97eda2d62296?w=200&auto=format&fit=crop&q=80',
       is_active: 1
     },
     {
@@ -326,47 +339,183 @@ export const initialSeed: DatabaseState = {
   ],
   feeStructures: [
     {
-      id: 'fee_10a_term1',
+      id: 'fee_10a_nov',
       class_id: 'cls_10a',
       session_id: 'session_2026_2027',
       title: 'Monthly Tuition Fee (November 2026)',
+      month: '2026-11',
+      type: 'TUITION',
       amount: 2450.0,
       due_date: '2026-11-10'
     },
     {
-      id: 'fee_9a_term1',
+      id: 'fee_10a_dec',
+      class_id: 'cls_10a',
+      session_id: 'session_2026_2027',
+      title: 'Monthly Tuition Fee (December 2026)',
+      month: '2026-12',
+      type: 'TUITION',
+      amount: 2450.0,
+      due_date: '2026-12-10'
+    },
+    {
+      id: 'fee_10a_jan',
+      class_id: 'cls_10a',
+      session_id: 'session_2026_2027',
+      title: 'Monthly Tuition Fee (January 2027)',
+      month: '2027-01',
+      type: 'TUITION',
+      amount: 2450.0,
+      due_date: '2027-01-10'
+    },
+    {
+      id: 'fee_10a_feb',
+      class_id: 'cls_10a',
+      session_id: 'session_2026_2027',
+      title: 'Monthly Tuition Fee (February 2027)',
+      month: '2027-02',
+      type: 'TUITION',
+      amount: 2450.0,
+      due_date: '2027-02-10'
+    },
+    {
+      id: 'fee_10a_mar',
+      class_id: 'cls_10a',
+      session_id: 'session_2026_2027',
+      title: 'Monthly Tuition Fee (March 2027)',
+      month: '2027-03',
+      type: 'TUITION',
+      amount: 2450.0,
+      due_date: '2027-03-10'
+    },
+    {
+      id: 'fee_10a_preboard',
+      class_id: 'cls_10a',
+      session_id: 'session_2026_2027',
+      title: 'Class 10 CBSE Pre-Board Examination Fee',
+      month: '2027-01',
+      type: 'EXAM',
+      amount: 600.0,
+      due_date: '2027-01-15'
+    },
+    {
+      id: 'fee_10a_sports_day',
+      class_id: 'cls_10a',
+      session_id: 'session_2026_2027',
+      title: 'Annual Sports Day & Athletic Meet Fee',
+      month: '2026-12',
+      type: 'EVENT',
+      amount: 350.0,
+      due_date: '2026-12-15'
+    },
+    {
+      id: 'fee_9a_dec',
       class_id: 'cls_9a',
       session_id: 'session_2026_2027',
-      title: 'Monthly Tuition Fee (November 2026)',
+      title: 'Monthly Tuition Fee (December 2026)',
+      month: '2026-12',
+      type: 'TUITION',
       amount: 2200.0,
-      due_date: '2026-11-10'
+      due_date: '2026-12-10'
     }
   ],
   feePayments: [
     {
-      id: 'fp_001',
+      id: 'fp_001_jul',
       student_id: 'usr_s1',
-      fee_structure_id: 'fee_10a_term1',
+      fee_structure_id: 'fee_10a_nov',
       session_id: 'session_2026_2027',
-      amount_paid: 2400.0,
+      amount_paid: 2450.0,
+      late_fine: 0.0,
+      utr_number: 'CASH-COUNTER-0701',
+      payment_mode: 'COUNTER_CASH',
+      month_name: 'July 2026 (जुलाई माह)',
+      submitted_by_role: 'ACCOUNTANT',
+      status: 'APPROVED',
+      admin_remark: 'Fee Counter Receipt #1 - Received in Cash by Accountant Ramesh Verma',
+      receipt_no: 'REC-2026-0701',
+      verified_at: '2026-07-08 11:20:00',
+      created_at: '2026-07-08 11:20:00'
+    },
+    {
+      id: 'fp_002_aug',
+      student_id: 'usr_s1',
+      fee_structure_id: 'fee_10a_nov',
+      session_id: 'session_2026_2027',
+      amount_paid: 2450.0,
+      late_fine: 0.0,
+      utr_number: 'CASH-COUNTER-0812',
+      payment_mode: 'COUNTER_CASH',
+      month_name: 'August 2026 (अगस्त माह)',
+      submitted_by_role: 'ACCOUNTANT',
+      status: 'APPROVED',
+      admin_remark: 'Fee Counter Receipt #2 - Received in Cash',
+      receipt_no: 'REC-2026-0812',
+      verified_at: '2026-08-09 10:45:00',
+      created_at: '2026-08-09 10:45:00'
+    },
+    {
+      id: 'fp_003_sep',
+      student_id: 'usr_s1',
+      fee_structure_id: 'fee_10a_nov',
+      session_id: 'session_2026_2027',
+      amount_paid: 2450.0,
+      late_fine: 0.0,
+      utr_number: '329847120934',
+      payment_mode: 'UPI',
+      month_name: 'September 2026 (सहित अप्रैल अवकाश समायोजन)',
+      submitted_by_role: 'STUDENT',
+      status: 'APPROVED',
+      admin_remark: 'Verified with Bank UPI Statement',
+      receipt_no: 'REC-2026-0925',
+      verified_at: '2026-09-07 14:10:00',
+      created_at: '2026-09-07 13:50:00'
+    },
+    {
+      id: 'fp_004_oct',
+      student_id: 'usr_s1',
+      fee_structure_id: 'fee_10a_nov',
+      session_id: 'session_2026_2027',
+      amount_paid: 2450.0,
+      late_fine: 0.0,
+      utr_number: 'POS-SWIPE-0921',
+      payment_mode: 'COUNTER_POS',
+      month_name: 'October 2026 (अक्टूबर माह)',
+      submitted_by_role: 'ACCOUNTANT',
+      status: 'APPROVED',
+      admin_remark: 'School Fee Counter Debit Card POS Swipe Machine #0921',
+      receipt_no: 'REC-2026-1014',
+      verified_at: '2026-10-06 12:30:00',
+      created_at: '2026-10-06 12:30:00'
+    },
+    {
+      id: 'fp_005_nov',
+      student_id: 'usr_s1',
+      fee_structure_id: 'fee_10a_nov',
+      session_id: 'session_2026_2027',
+      amount_paid: 2450.0,
       late_fine: 0.0,
       utr_number: '432198765432',
+      payment_mode: 'UPI',
+      month_name: 'November 2026 (नवंबर माह)',
       screenshot_url: 'https://images.unsplash.com/photo-1559526324-4b87b5e36e44?w=500&auto=format&fit=crop&q=80',
       submitted_by_role: 'STUDENT',
       status: 'APPROVED',
       admin_remark: 'Verified with SBI UPI Bank Statement',
-      receipt_no: 'REC-2026-1001',
+      receipt_no: 'REC-2026-1105',
       verified_at: '2026-11-05 10:30:00',
       created_at: '2026-11-05 09:45:00'
     },
     {
       id: 'fp_002',
       student_id: 'usr_s2',
-      fee_structure_id: 'fee_10a_term1',
+      fee_structure_id: 'fee_10a_nov',
       session_id: 'session_2026_2027',
       amount_paid: 2450.0,
       late_fine: 50.0,
       utr_number: '432198765433',
+      payment_mode: 'UPI',
+      month_name: 'November 2026',
       screenshot_url: 'https://images.unsplash.com/photo-1559526324-4b87b5e36e44?w=500&auto=format&fit=crop&q=80',
       submitted_by_role: 'STUDENT',
       status: 'PENDING',
@@ -530,6 +679,51 @@ export const initialSeed: DatabaseState = {
       likes: 954,
       category: 'Awards'
     }
+  ],
+  studentRemarks: [
+    {
+      id: 'rmk_001',
+      student_id: 'usr_s1',
+      teacher_id: 'usr_t1',
+      teacher_name: 'Mrs. Sunita Sharma',
+      subject: 'Mathematics',
+      type: 'APPRECIATION',
+      title: 'उत्कृष्ट प्रदर्शन (Outstanding Math Problem Solving)',
+      remark: 'Aarav has shown exceptional understanding in Trigonometry and Quadratic Equations. Active participation in class discussions and always completes assignments on time.',
+      created_at: '2026-11-28 11:30 AM'
+    },
+    {
+      id: 'rmk_002',
+      student_id: 'usr_s1',
+      teacher_id: 'usr_t2',
+      teacher_name: 'Mr. Rajesh Kumar',
+      subject: 'Science',
+      type: 'ACADEMIC',
+      title: 'साइंस प्रोजेक्ट मूल्यांकन (Science Lab Report Evaluation)',
+      remark: 'Consistently maintains detailed physics experiment records. Advised to focus slightly more on numerical derivations in Optics.',
+      created_at: '2026-11-20 02:15 PM'
+    },
+    {
+      id: 'rmk_003',
+      student_id: 'usr_s1',
+      teacher_id: 'usr_t1',
+      teacher_name: 'Mrs. Sunita Sharma',
+      type: 'DISCIPLINE',
+      title: 'अनुशासन एवं आचरण (Exemplary Discipline & Leadership)',
+      remark: 'Maintains perfect class discipline, punctuality, and demonstrates excellent peer mentoring skills as Class Monitor.',
+      created_at: '2026-11-10 10:00 AM'
+    },
+    {
+      id: 'rmk_004',
+      student_id: 'usr_s2',
+      teacher_id: 'usr_t1',
+      teacher_name: 'Mrs. Sunita Sharma',
+      subject: 'Mathematics',
+      type: 'APPRECIATION',
+      title: 'गृहकार्य एवं कक्षा सहभागिता',
+      remark: 'Priya is highly dedicated and regular with class homework. Excellent test score in Algebra unit test.',
+      created_at: '2026-11-25 09:40 AM'
+    }
   ]
 };
 
@@ -545,7 +739,18 @@ class DBService {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) {
-        return JSON.parse(stored);
+        const parsed = JSON.parse(stored);
+        // Ensure studentRemarks and new fields exist
+        if (!parsed.studentRemarks || parsed.studentRemarks.length === 0) {
+          parsed.studentRemarks = initialSeed.studentRemarks;
+        }
+        if (!parsed.feeStructures || parsed.feeStructures.length < 5) {
+          parsed.feeStructures = initialSeed.feeStructures;
+        }
+        if (!parsed.feePayments || parsed.feePayments.length < 4) {
+          parsed.feePayments = initialSeed.feePayments;
+        }
+        return { ...initialSeed, ...parsed };
       }
     } catch (e) {
       console.warn('Could not read from localStorage, using initialSeed', e);
@@ -733,6 +938,42 @@ class DBService {
     } else {
       this.data.examRemarks.push(remark);
     }
+    this.save();
+  }
+
+  // --- Fee Structures ---
+  public addFeeStructure(fee: FeeStructure): FeeStructure {
+    this.data.feeStructures.push(fee);
+    this.save();
+    return fee;
+  }
+
+  public updateFeeStructure(fee: FeeStructure): void {
+    const idx = this.data.feeStructures.findIndex(f => f.id === fee.id);
+    if (idx !== -1) {
+      this.data.feeStructures[idx] = fee;
+      this.save();
+    }
+  }
+
+  public deleteFeeStructure(id: string): void {
+    this.data.feeStructures = this.data.feeStructures.filter(f => f.id !== id);
+    this.save();
+  }
+
+  // --- Student Remarks ---
+  public addStudentRemark(remark: StudentRemark): StudentRemark {
+    if (!this.data.studentRemarks) {
+      this.data.studentRemarks = [];
+    }
+    this.data.studentRemarks.unshift(remark);
+    this.save();
+    return remark;
+  }
+
+  public deleteStudentRemark(id: string): void {
+    if (!this.data.studentRemarks) return;
+    this.data.studentRemarks = this.data.studentRemarks.filter(r => r.id !== id);
     this.save();
   }
 
