@@ -14,6 +14,7 @@ import { AdminDashboard } from './pages/admin/AdminDashboard';
 import { TeacherDashboard } from './pages/teacher/TeacherDashboard';
 import { StudentDashboard } from './pages/student/StudentDashboard';
 import { InstagramPost } from './types';
+import { InstagramModal } from './components/public/InstagramModal';
 
 export const App: React.FC = () => {
   const { currentUser } = useAuth();
@@ -126,6 +127,12 @@ export const App: React.FC = () => {
             setShowLoginModal(true);
           }
         }}
+      />
+
+      {/* Global Instagram Lightbox Modal (Works from Home, Gallery, everywhere) */}
+      <InstagramModal
+        post={selectedInstagramPost}
+        onClose={() => setSelectedInstagramPost(null)}
       />
     </div>
   );

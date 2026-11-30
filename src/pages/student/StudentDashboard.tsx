@@ -64,48 +64,48 @@ export const StudentDashboard: React.FC = () => {
   const [selectedFeeOption, setSelectedFeeOption] = useState<string>('fee_10a_dec');
 
   // Compute selected fee amount and description based on dropdown choice
-  let selectedFeeTitle = 'December 2026 Tuition Fee';
+  let selectedFeeTitle = language === 'hi' ? 'दिसंबर 2026 मासिक फीस' : 'December 2026 Tuition Fee';
   let selectedFeeAmount = 2450;
-  let selectedFeeNote = 'सहित मई ग्रीष्मावकाश शुल्क समायोजन (Standard 9-Installment Model)';
+  let selectedFeeNote = language === 'hi' ? 'सहित मई ग्रीष्मावकाश शुल्क समायोजन (Standard 9-Installment Model)' : 'Includes May Summer Vacation adjustment';
 
   if (selectedFeeOption === 'fee_10a_dec') {
-    selectedFeeTitle = 'December 2026 Tuition Fee (चालू देय माह)';
+    selectedFeeTitle = language === 'hi' ? 'दिसंबर 2026 ट्यूशन फीस (चालू देय माह)' : 'December 2026 Tuition Fee (Current Due)';
     selectedFeeAmount = 2450;
-    selectedFeeNote = 'सहित मई ग्रीष्मावकाश शुल्क समायोजन';
+    selectedFeeNote = language === 'hi' ? 'सहित मई ग्रीष्मावकाश शुल्क समायोजन' : 'Includes May Summer Vacation fee adjustment';
   } else if (selectedFeeOption === 'fee_10a_jan') {
-    selectedFeeTitle = 'January 2027 Tuition Fee (अग्रिम माह)';
+    selectedFeeTitle = language === 'hi' ? 'जनवरी 2027 ट्यूशन फीस (अग्रिम माह)' : 'January 2027 Tuition Fee (Advance Month)';
     selectedFeeAmount = 2450;
-    selectedFeeNote = 'नियमित मासिक ट्यूशन व स्मार्ट क्लास शुल्क';
+    selectedFeeNote = language === 'hi' ? 'नियमित मासिक ट्यूशन व स्मार्ट क्लास शुल्क' : 'Regular monthly tuition & smart class fee';
   } else if (selectedFeeOption === 'fee_10a_feb') {
-    selectedFeeTitle = 'February 2027 Tuition Fee (अग्रिम माह)';
+    selectedFeeTitle = language === 'hi' ? 'फरवरी 2027 ट्यूशन फीस (अग्रिम माह)' : 'February 2027 Tuition Fee (Advance Month)';
     selectedFeeAmount = 2450;
-    selectedFeeNote = 'सहित जून ग्रीष्मावकाश शुल्क समायोजन';
+    selectedFeeNote = language === 'hi' ? 'सहित जून ग्रीष्मावकाश शुल्क समायोजन' : 'Includes June Summer Vacation fee adjustment';
   } else if (selectedFeeOption === 'fee_10a_mar') {
-    selectedFeeTitle = 'March 2027 Tuition Fee (सत्र समाप्ति)';
+    selectedFeeTitle = language === 'hi' ? 'मार्च 2027 ट्यूशन फीस (सत्र समाप्ति)' : 'March 2027 Tuition Fee (Session End)';
     selectedFeeAmount = 2450;
-    selectedFeeNote = 'सत्र 2026-27 अंतिम सत्र ट्यूशन शुल्क';
+    selectedFeeNote = language === 'hi' ? 'सत्र 2026-27 अंतिम सत्र ट्यूशन शुल्क' : 'Session 2026-27 final term tuition fee';
   } else if (selectedFeeOption === 'fee_10a_preboard') {
-    selectedFeeTitle = 'CBSE Pre-Board Examination Fee (बोर्ड परीक्षा शुल्क)';
+    selectedFeeTitle = language === 'hi' ? 'CBSE प्री-बोर्ड परीक्षा शुल्क' : 'CBSE Pre-Board Examination Fee';
     selectedFeeAmount = 600;
-    selectedFeeNote = 'कक्षा 10 बोर्ड परीक्षा प्रश्न-पत्र, कॉपी व मूल्यांकन शुल्क';
+    selectedFeeNote = language === 'hi' ? 'कक्षा 10 बोर्ड परीक्षा प्रश्न-पत्र, कॉपी व मूल्यांकन शुल्क' : 'Class 10 CBSE Board question paper & evaluation fee';
   } else if (selectedFeeOption === 'fee_10a_sports_day') {
-    selectedFeeTitle = 'Annual Sports Day & Athletic Meet Fee (खेलकूद शुल्क)';
+    selectedFeeTitle = language === 'hi' ? 'वार्षिक खेलकूद महोत्सव शुल्क' : 'Annual Sports Day & Athletic Meet Fee';
     selectedFeeAmount = 350;
-    selectedFeeNote = 'वार्षिक खेलकूद महोत्सव, मेडल व ट्रैक इवेंट शुल्क';
+    selectedFeeNote = language === 'hi' ? 'वार्षिक खेलकूद महोत्सव, मेडल व ट्रैक इवेंट शुल्क' : 'Annual athletic meet, awards & sports tracks';
   } else if (selectedFeeOption === 'combo_2months') {
-    selectedFeeTitle = 'दिसंबर 2026 + जनवरी 2027 (2 माह अग्रिम)';
+    selectedFeeTitle = language === 'hi' ? 'दिसंबर 2026 + जनवरी 2027 (2 माह अग्रिम)' : 'December 2026 + January 2027 (2 Months Advance)';
     selectedFeeAmount = 4900;
-    selectedFeeNote = '2 माह की ट्यूशन फीस एक साथ भुगतान';
+    selectedFeeNote = language === 'hi' ? '2 माह की ट्यूशन फीस एक साथ भुगतान' : '2 months combined advance clearance';
   } else if (selectedFeeOption === 'combo_full_session') {
-    selectedFeeTitle = 'संपूर्ण सत्र क्लीयरेंस (दिसंबर - मार्च + परीक्षा + खेलकूद)';
+    selectedFeeTitle = language === 'hi' ? 'संपूर्ण सत्र क्लीयरेंस (दिसंबर - मार्च + परीक्षा + खेलकूद)' : 'Full Session Clearance (Dec-Mar + Exam + Sports)';
     selectedFeeAmount = 10750;
-    selectedFeeNote = 'सत्र 2026-27 की समस्त बकाया फीस पूर्ण भुगतान (Full Clearance)';
+    selectedFeeNote = language === 'hi' ? 'सत्र 2026-27 की समस्त बकाया फीस पूर्ण भुगतान (Full Clearance)' : 'Complete dues clearance for 2026-27 session';
   } else {
     const customHead = classFeeStructures.find(f => f.id === selectedFeeOption);
     if (customHead) {
       selectedFeeTitle = customHead.title;
       selectedFeeAmount = customHead.amount;
-      selectedFeeNote = customHead.month ? `लागू माह: ${customHead.month}` : 'विशेष शुल्क';
+      selectedFeeNote = customHead.month ? `${language === 'hi' ? 'लागू माह' : 'Effective Month'}: ${customHead.month}` : (language === 'hi' ? 'विशेष शुल्क' : 'Special Head');
     }
   }
 
@@ -113,7 +113,7 @@ export const StudentDashboard: React.FC = () => {
 
   // Payment form state
   const [utrNumber, setUtrNumber] = useState('');
-  const [screenshotUrl, setScreenshotUrl] = useState('https://images.unsplash.com/photo-1559526324-4b87b5e36e44?w=500&auto=format&fit=crop&q=80');
+  const [screenshotUrl, setScreenshotUrl] = useState('');
   const [printReceiptPayment, setPrintReceiptPayment] = useState<FeePayment | null>(null);
 
   // File upload handler for screenshot
@@ -133,7 +133,10 @@ export const StudentDashboard: React.FC = () => {
   const latestApprovedPayment = myPayments.find(p => p.status === 'APPROVED');
   const pendingPayment = myPayments.find(p => p.status === 'PENDING');
   const hasPendingPayment = pendingPayment !== undefined;
-  const isPaidThisMonth = latestApprovedPayment !== undefined;
+  // Check if current active target month (December 2026) has been approved
+  const isPaidThisMonth = myPayments.some(
+    p => p.status === 'APPROVED' && (p.month_name?.toLowerCase().includes('december 2026') || p.fee_structure_id === 'fee_10a_dec')
+  );
 
   // Student remarks (Teacher remarks on student)
   const myRemarks: StudentRemark[] = currentUser && data.studentRemarks 
@@ -233,9 +236,14 @@ export const StudentDashboard: React.FC = () => {
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                   <span>{t('fee_status_paid')}</span>
                 </div>
-              ) : (
+              ) : hasPendingPayment ? (
                 <div className="apple-card px-4 py-2 text-amber-800 text-xs font-bold flex items-center gap-2 shadow-sm">
                   <Clock className="w-4 h-4 text-amber-600" />
+                  <span>{language === 'hi' ? 'सत्यापन प्रक्रियाधीन' : 'Verification Pending'}: ₹{pendingPayment?.amount_paid}</span>
+                </div>
+              ) : (
+                <div className="apple-card px-4 py-2 text-rose-800 text-xs font-bold flex items-center gap-2 shadow-sm border border-rose-200 bg-rose-50/80">
+                  <AlertCircle className="w-4 h-4 text-rose-600" />
                   <span>{t('fee_status_due')}: ₹{totalPayableAmount}</span>
                 </div>
               )}
@@ -375,19 +383,35 @@ export const StudentDashboard: React.FC = () => {
                         onChange={e => setSelectedFeeOption(e.target.value)}
                         className="w-full px-4 py-3 rounded-2xl border-2 border-emerald-600 bg-white text-slate-900 font-extrabold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-sm appearance-none cursor-pointer pr-10"
                       >
-                        <optgroup label="नियमित मासिक ट्यूशन फीस (Monthly Tuition Fees)">
-                          <option value="fee_10a_dec">दिसंबर 2026 — ₹2450 (चालू देय माह)</option>
-                          <option value="fee_10a_jan">जनवरी 2027 — ₹2450 (अग्रिम माह)</option>
-                          <option value="fee_10a_feb">फरवरी 2027 — ₹2450 (अग्रिम माह)</option>
-                          <option value="fee_10a_mar">मार्च 2027 — ₹2450 (सत्र समाप्ति)</option>
+                        <optgroup label={language === 'hi' ? 'नियमित मासिक ट्यूशन फीस (Monthly Tuition Fees)' : 'Monthly Tuition Fees'}>
+                          <option value="fee_10a_dec">
+                            {language === 'hi' ? 'दिसंबर 2026 — ₹2450 (चालू देय माह)' : 'December 2026 — ₹2450 (Current Due)'}
+                          </option>
+                          <option value="fee_10a_jan">
+                            {language === 'hi' ? 'जनवरी 2027 — ₹2450 (अग्रिम माह)' : 'January 2027 — ₹2450 (Advance Month)'}
+                          </option>
+                          <option value="fee_10a_feb">
+                            {language === 'hi' ? 'फरवरी 2027 — ₹2450 (अग्रिम माह)' : 'February 2027 — ₹2450 (Advance Month)'}
+                          </option>
+                          <option value="fee_10a_mar">
+                            {language === 'hi' ? 'मार्च 2027 — ₹2450 (सत्र समाप्ति)' : 'March 2027 — ₹2450 (Session End)'}
+                          </option>
                         </optgroup>
-                        <optgroup label="विशेष परीक्षा व गतिविधि शुल्क (Exam & Event Fees)">
-                          <option value="fee_10a_preboard">कक्षा 10 प्री-बोर्ड परीक्षा शुल्क — ₹600</option>
-                          <option value="fee_10a_sports_day">वार्षिक खेलकूद महोत्सव शुल्क — ₹350</option>
+                        <optgroup label={language === 'hi' ? 'विशेष परीक्षा व गतिविधि शुल्क (Exam & Event Fees)' : 'Exam & Special Activity Fees'}>
+                          <option value="fee_10a_preboard">
+                            {language === 'hi' ? 'कक्षा 10 प्री-बोर्ड परीक्षा शुल्क — ₹600' : 'Class 10 CBSE Pre-Board Exam Fee — ₹600'}
+                          </option>
+                          <option value="fee_10a_sports_day">
+                            {language === 'hi' ? 'वार्षिक खेलकूद महोत्सव शुल्क — ₹350' : 'Annual Sports Day & Athletic Fee — ₹350'}
+                          </option>
                         </optgroup>
-                        <optgroup label="संयुक्त अग्रिम भुगतान (Combo Advance Clearance)">
-                          <option value="combo_2months">दिसंबर 2026 + जनवरी 2027 (2 माह) — ₹4900</option>
-                          <option value="combo_full_session">संपूर्ण सत्र क्लीयरेंस (दिसंबर-मार्च + परीक्षा + खेल) — ₹10750</option>
+                        <optgroup label={language === 'hi' ? 'संयुक्त अग्रिम भुगतान (Combo Advance Clearance)' : 'Combined Advance Clearance'}>
+                          <option value="combo_2months">
+                            {language === 'hi' ? 'दिसंबर 2026 + जनवरी 2027 (2 माह) — ₹4900' : 'December 2026 + January 2027 (2 Months) — ₹4900'}
+                          </option>
+                          <option value="combo_full_session">
+                            {language === 'hi' ? 'संपूर्ण सत्र क्लीयरेंस (दिसंबर-मार्च + परीक्षा + खेल) — ₹10750' : 'Full Session Clearance (Dec-Mar + Exam + Sports) — ₹10750'}
+                          </option>
                         </optgroup>
                       </select>
                       <ChevronDown className="w-5 h-5 text-emerald-700 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -408,13 +432,13 @@ export const StudentDashboard: React.FC = () => {
                     <div className="pt-2 border-t border-emerald-200/60 flex justify-between text-xs">
                       <span className="text-slate-600">
                         {lateFeeAmount > 0 ? (
-                          <span className="text-rose-600 font-semibold">विलंब शुल्क (+₹{lateFeeAmount})</span>
+                          <span className="text-rose-600 font-semibold">{language === 'hi' ? 'विलंब शुल्क' : 'Late Fine'} (+₹{lateFeeAmount})</span>
                         ) : (
-                          <span className="text-emerald-700">विलंब शुल्क: ₹0 (समय पर)</span>
+                          <span className="text-emerald-700">{language === 'hi' ? 'विलंब शुल्क: ₹0 (समय पर)' : 'Late Fine: ₹0 (On Time)'}</span>
                         )}
                       </span>
                       <div className="font-extrabold text-slate-900">
-                        <span>कुल देय (Payable): </span>
+                        <span>{language === 'hi' ? 'कुल देय (Payable): ' : 'Total Payable: '}</span>
                         <span className="text-emerald-800 text-sm font-black">₹{totalPayableAmount}</span>
                       </div>
                     </div>
@@ -562,21 +586,21 @@ export const StudentDashboard: React.FC = () => {
                               : 'bg-purple-100 text-purple-900 border border-purple-300'
                           }`}>
                             {p.payment_mode === 'COUNTER_CASH' 
-                              ? '🏫 काउंटर नकद (Cash)' 
+                              ? (language === 'hi' ? '🏫 काउंटर नकद (Cash)' : '🏫 Counter Cash')
                               : p.payment_mode === 'COUNTER_POS' 
-                              ? '💳 काउंटर POS कार्ड' 
-                              : '⚡ ऑनलाइन UPI'}
+                              ? (language === 'hi' ? '💳 काउंटर POS कार्ड' : '💳 Counter POS Card')
+                              : (language === 'hi' ? '⚡ ऑनलाइन UPI' : '⚡ Online UPI')}
                           </span>
                         </div>
 
                         <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 pt-1 border-t border-slate-100">
                           <div>
-                            <span className="text-slate-400 block">भुगतान तारीख / Date:</span>
+                            <span className="text-slate-400 block">{language === 'hi' ? 'भुगतान तारीख / Date:' : 'Payment Date:'}</span>
                             <span className="font-medium text-slate-800">{p.created_at?.substring(0, 10)}</span>
                           </div>
                           <div>
-                            <span className="text-slate-400 block">रसीद / Receipt No:</span>
-                            <span className="font-mono font-bold text-emerald-800">{p.receipt_no || 'प्रक्रियाधीन'}</span>
+                            <span className="text-slate-400 block">{language === 'hi' ? 'रसीद / Receipt No:' : 'Receipt No:'}</span>
+                            <span className="font-mono font-bold text-emerald-800">{p.receipt_no || (language === 'hi' ? 'प्रक्रियाधीन' : 'Pending Verification')}</span>
                           </div>
                           <div className="col-span-2">
                             <span className="text-slate-400 block">UTR / Counter Ref:</span>

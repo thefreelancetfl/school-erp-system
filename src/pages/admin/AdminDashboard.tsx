@@ -295,6 +295,26 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
+  // Create Session
+  const handleCreateSession = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSessionName.trim()) return;
+    const cleanId = `session_${newSessionName.trim().replace(/[^a-zA-Z0-9]/g, '_')}`;
+    const startYear = newSessionName.split('-')[0] || '2027';
+    const endYear = newSessionName.split('-')[1] || '2028';
+    const newSess: Session = {
+      id: cleanId,
+      name: newSessionName.trim(),
+      start_date: `${startYear}-04-01`,
+      end_date: `${endYear}-03-31`,
+      is_active: 0
+    };
+    db.addSession(newSess);
+    setShowNewSessionModal(false);
+    refresh();
+    alert(`नया शैक्षणिक सत्र (${newSessionName}) सफलतापूर्वक जोड़ दिया गया!`);
+  };
+
   // Add Teacher
   const handleCreateTeacher = (e: React.FormEvent) => {
     e.preventDefault();
@@ -401,10 +421,10 @@ export const AdminDashboard: React.FC = () => {
               <div>
                 <div className="flex items-center gap-2">
                   <h1 className="text-base sm:text-lg font-black text-slate-900 leading-tight">
-                    Super Admin Master Control
+                    {isAccountant ? 'School Accounts & Fee Management Desk' : 'Super Admin Master Control'}
                   </h1>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-50 text-purple-700 border border-purple-200/60">
-                    Cloudflare D1
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${isAccountant ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60' : 'bg-purple-50 text-purple-700 border border-purple-200/60'}`}>
+                    {isAccountant ? 'Accountant / Fee Incharge' : 'Central School Administration'}
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 font-medium">
@@ -1983,15 +2003,280 @@ export const AdminDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* Mobile Fixed Bottom Navigation Bar for Admin */}
+      {/* Create Academic Session Modal */}
+      {showNewSessionModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl text-xs">
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="text-base font-extrabold text-slate-900">नया शैक्षणिक सत्र बनाएं (New Academic Session)</h3>
+              <button onClick={() => setShowNewSessionModal(false)} className="text-slate-400 hover:text-slate-600 font-bold">✕</button>
+            </div>
+            <form onSubmit={handleCreateSession} className="space-y-4">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Session Name (उदा. 2027-2028) *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="2027-2028"
+                  value={newSessionName}
+                  onChange={e => setNewSessionName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold font-mono"
+                />
+              </div>
+              <div className="flex gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-xl text-xs shadow"
+                >
+                  सत्र जोड़ें (Save Session)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowNewSessionModal(false)}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 font-semibold rounded-xl text-xs"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add New Teacher Modal */}
+      {showNewTeacherModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl text-xs my-8">
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="text-base font-extrabold text-slate-900">नया शिक्षक जोड़ें (Add Faculty Member)</h3>
+              <button onClick={() => setShowNewTeacherModal(false)} className="text-slate-400 hover:text-slate-600 font-bold">✕</button>
+            </div>
+            <form onSubmit={handleCreateTeacher} className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">शिक्षक का पूरा नाम *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="उदा. Mr. Arvind Mishra"
+                    value={newTeacherForm.full_name}
+                    onChange={e => setNewTeacherForm({ ...newTeacherForm, full_name: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">यूजरनेम (Username) *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="teacher3"
+                    value={newTeacherForm.username}
+                    onChange={e => setNewTeacherForm({ ...newTeacherForm, username: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">पदनाम (Designation)</label>
+                  <input
+                    type="text"
+                    value={newTeacherForm.designation}
+                    onChange={e => setNewTeacherForm({ ...newTeacherForm, designation: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">मासिक मूल वेतन (Base ₹) *</label>
+                  <input
+                    type="number"
+                    required
+                    value={newTeacherForm.base_salary}
+                    onChange={e => setNewTeacherForm({ ...newTeacherForm, base_salary: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">मोबाइल नंबर *</label>
+                  <input
+                    type="tel"
+                    required
+                    placeholder="9811223344"
+                    value={newTeacherForm.phone}
+                    onChange={e => setNewTeacherForm({ ...newTeacherForm, phone: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">शिफ्ट शुरू समय</label>
+                  <input
+                    type="text"
+                    value={newTeacherForm.shift_start_time}
+                    onChange={e => setNewTeacherForm({ ...newTeacherForm, shift_start_time: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="flex gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-xl text-xs shadow"
+                >
+                  शिक्षक खाता बनाएं (Create Teacher)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowNewTeacherModal(false)}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 font-semibold rounded-xl text-xs"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add New Student Modal */}
+      {showNewStudentModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl text-xs my-8">
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="text-base font-extrabold text-slate-900">नया छात्र नामांकन (Enroll New Student)</h3>
+              <button onClick={() => setShowNewStudentModal(false)} className="text-slate-400 hover:text-slate-600 font-bold">✕</button>
+            </div>
+            <form onSubmit={handleCreateStudent} className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">छात्र का पूरा नाम *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="उदा. शिवम पटेल"
+                    value={newStudentForm.full_name}
+                    onChange={e => setNewStudentForm({ ...newStudentForm, full_name: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">प्रवेश संख्या (Admission No) *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="SVM-2026-006"
+                    value={newStudentForm.admission_no}
+                    onChange={e => setNewStudentForm({ ...newStudentForm, admission_no: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">कक्षा (Class)</label>
+                  <select
+                    value={newStudentForm.class_id}
+                    onChange={e => setNewStudentForm({ ...newStudentForm, class_id: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-semibold"
+                  >
+                    {data.classes.map(c => (
+                      <option key={c.id} value={c.id}>{c.name} - {c.section}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">रोल नंबर (Roll No)</label>
+                  <input
+                    type="number"
+                    value={newStudentForm.roll_no}
+                    onChange={e => setNewStudentForm({ ...newStudentForm, roll_no: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">रक्त समूह (Blood Group)</label>
+                  <input
+                    type="text"
+                    value={newStudentForm.blood_group}
+                    onChange={e => setNewStudentForm({ ...newStudentForm, blood_group: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">पिता का नाम *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newStudentForm.father_name}
+                    onChange={e => setNewStudentForm({ ...newStudentForm, father_name: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">अभिभावक फोन नंबर *</label>
+                  <input
+                    type="tel"
+                    required
+                    placeholder="9876543210"
+                    value={newStudentForm.parent_phone}
+                    onChange={e => setNewStudentForm({ ...newStudentForm, parent_phone: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">आवासीय पता (Address)</label>
+                <input
+                  type="text"
+                  value={newStudentForm.address}
+                  onChange={e => setNewStudentForm({ ...newStudentForm, address: e.target.value })}
+                  placeholder="Plot / Flat, Sector, City"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-xl text-xs shadow"
+                >
+                  छात्र नामांकित करें (Enroll Student)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowNewStudentModal(false)}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 font-semibold rounded-xl text-xs"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Fixed Bottom Navigation Bar for Admin / Accountant */}
       <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-2xl border-t border-slate-200/90 shadow-[0_-4px_25px_rgba(0,0,0,0.08)] px-2 py-1.5 flex justify-around items-center no-print">
-        {[
+        {(isAccountant ? [
+          { id: 'fees', label: 'Fees & Counter', icon: CreditCard, badge: pendingPayments.length },
+          { id: 'students', label: 'Students', icon: GraduationCap },
+          { id: 'payroll', label: 'Payroll', icon: DollarSign },
+        ] : [
           { id: 'overview', label: 'Overview', icon: Sparkles },
           { id: 'fees', label: 'Fees', icon: CreditCard, badge: pendingPayments.length },
           { id: 'payroll', label: 'Payroll', icon: DollarSign },
           { id: 'idcards', label: 'ID Cards', icon: Printer },
           { id: 'settings', label: 'Settings', icon: Building },
-        ].map(tab => {
+        ]).map(tab => {
           const isActive = activeTab === tab.id;
           return (
             <button

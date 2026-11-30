@@ -114,8 +114,8 @@ export const StudentIDCard: React.FC<StudentIDCardProps> = ({
               <div className="w-9 h-9 rounded-xl bg-amber-400 text-emerald-950 flex items-center justify-center font-black shadow-md border border-amber-300 shrink-0">
                 <GraduationCap className="w-5 h-5" />
               </div>
-              <div className="text-left min-w-0">
-                <h4 className="font-extrabold text-[12px] uppercase tracking-wide leading-tight text-white drop-shadow-sm truncate">
+              <div className="text-left min-w-0 flex-1">
+                <h4 className="font-extrabold text-[10.5px] uppercase tracking-tight leading-tight text-white drop-shadow-sm line-clamp-2">
                   {settings.name}
                 </h4>
                 <p className="text-[8px] font-semibold text-amber-300 leading-tight">

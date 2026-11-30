@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Instagram } from '../../components/common/InstagramIcon';
 import { SchoolSettings, InstagramPost, HomeworkNotice } from '../../types';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface HomePageProps {
   settings: SchoolSettings;
@@ -34,6 +35,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   onOpenLogin,
   onSelectPost
 }) => {
+  const { language } = useLanguage();
   const publicNotices = notices.filter(n => n.type === 'NOTICE');
 
   return (
@@ -48,21 +50,35 @@ export const HomePage: React.FC<HomePageProps> = ({
         {/* Apple Capsule Badge */}
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/70 backdrop-blur-xl border border-white/80 shadow-[0_2px_12px_rgba(0,0,0,0.04)] text-slate-800 text-xs font-semibold">
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span>Academic Session 2026-2027</span>
+          <span>{language === 'hi' ? 'सत्र 2026-2027' : 'Academic Session 2026-2027'}</span>
           <span className="text-slate-300">|</span>
-          <span className="text-blue-600 font-bold">Admissions Open</span>
+          <span className="text-blue-600 font-bold">{language === 'hi' ? 'प्रवेश प्रारंभ' : 'Admissions Open'}</span>
         </div>
 
         {/* Hero Title with Apple Iris Gradient */}
-        <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-slate-900 leading-[1.08]">
-          Excellence in Mind. <br />
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600">
-            Character for Life.
-          </span>
+        <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-slate-900 leading-[1.1]">
+          {language === 'hi' ? (
+            <>
+              उत्कृष्ट शिक्षा। <br />
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600">
+                संस्कारित जीवन।
+              </span>
+            </>
+          ) : (
+            <>
+              Excellence in Mind. <br />
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600">
+                Character for Life.
+              </span>
+            </>
+          )}
         </h1>
 
         <p className="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto font-normal leading-relaxed">
-          {settings.name} combines rigorous CBSE academics, modern STEM robotics, and sports in a serene 5-acre smart campus.
+          {language === 'hi'
+            ? `${settings.name} में सीबीएसई पाठ्यक्रम, आधुनिक एसटीईएम रोबोटिक्स एवं खेलकूद के साथ 5 एकड़ का स्मार्ट व हरित परिसर।`
+            : `${settings.name} combines rigorous CBSE academics, modern STEM robotics, and sports in a serene 5-acre smart campus.`
+          }
         </p>
 
         {/* Action Buttons - Apple Double Shadow */}
@@ -71,7 +87,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             onClick={() => onNavigate('admissions')}
             className="apple-btn-primary flex items-center gap-2 px-6 py-3.5 text-white font-semibold text-sm min-h-[46px]"
           >
-            <span>Apply Online Now</span>
+            <span>{language === 'hi' ? 'ऑनलाइन प्रवेश आवेदन' : 'Apply Online Now'}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
           
@@ -79,7 +95,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             onClick={onOpenLogin}
             className="px-6 py-3.5 rounded-2xl bg-white/80 hover:bg-white text-slate-800 font-semibold text-sm border border-slate-200/80 shadow-[0_4px_14px_rgba(0,0,0,0.04)] hover:shadow-md transition-all min-h-[46px]"
           >
-            School ERP Portal
+            {language === 'hi' ? 'स्कूल ईआरपी पोर्टल' : 'School ERP Portal'}
           </button>
         </div>
 
@@ -87,17 +103,17 @@ export const HomePage: React.FC<HomePageProps> = ({
         <div className="pt-4 flex flex-wrap items-center justify-center gap-4 text-xs font-medium text-slate-500">
           <div className="flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4 text-blue-600" />
-            <span>CBSE Affiliated Sr. Secondary</span>
+            <span>{language === 'hi' ? 'सीबीएसई संबद्ध सीनियर सेकेंडरी' : 'CBSE Affiliated Sr. Secondary'}</span>
           </div>
           <span className="text-slate-300">•</span>
           <div className="flex items-center gap-1.5">
             <Sparkles className="w-4 h-4 text-amber-500" />
-            <span>100% Board Pass Record</span>
+            <span>{language === 'hi' ? '100% बोर्ड परीक्षा परिणाम' : '100% Board Pass Record'}</span>
           </div>
           <span className="text-slate-300">•</span>
           <div className="flex items-center gap-1.5">
             <GraduationCap className="w-4 h-4 text-emerald-600" />
-            <span>Zero Gateway Fees</span>
+            <span>{language === 'hi' ? 'बिना अतिरिक्त गेटवे शुल्क' : 'Zero Gateway Fees'}</span>
           </div>
         </div>
       </section>
@@ -106,10 +122,10 @@ export const HomePage: React.FC<HomePageProps> = ({
       <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[
-            { value: '1,500+', label: 'Enrolled Students', icon: Users, color: 'from-blue-500 to-indigo-600' },
-            { value: '100%', label: 'Board Examination Pass', icon: Award, color: 'from-amber-500 to-orange-500' },
-            { value: '55+', label: 'Faculty Members', icon: GraduationCap, color: 'from-emerald-500 to-teal-600' },
-            { value: '5 Acres', label: 'Sports & Smart Campus', icon: Trophy, color: 'from-purple-500 to-violet-600' },
+            { value: '1,500+', label: language === 'hi' ? 'नामांकित छात्र' : 'Enrolled Students', icon: Users, color: 'from-blue-500 to-indigo-600' },
+            { value: '100%', label: language === 'hi' ? 'बोर्ड परीक्षा परिणाम' : 'Board Examination Pass', icon: Award, color: 'from-amber-500 to-orange-500' },
+            { value: '55+', label: language === 'hi' ? 'अनुभवी शिक्षक' : 'Faculty Members', icon: GraduationCap, color: 'from-emerald-500 to-teal-600' },
+            { value: '5 Acres', label: language === 'hi' ? 'स्मार्ट एवं खेल परिसर' : 'Sports & Smart Campus', icon: Trophy, color: 'from-purple-500 to-violet-600' },
           ].map((stat, i) => (
             <div key={i} className="apple-card p-5 text-center sm:text-left space-y-2">
               <div className={`w-10 h-10 rounded-2xl bg-gradient-to-tr ${stat.color} flex items-center justify-center text-white shadow-sm mx-auto sm:mx-0`}>
@@ -141,7 +157,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               onClick={() => onNavigate('contact')}
               className="text-blue-600 font-bold shrink-0 hover:text-blue-800 flex items-center gap-1 self-end sm:self-center"
             >
-              <span>Contact Office</span>
+              <span>{language === 'hi' ? 'कार्यालय से संपर्क करें' : 'Contact Office'}</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -152,32 +168,34 @@ export const HomePage: React.FC<HomePageProps> = ({
       <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
         <div className="text-center space-y-1">
           <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-            Designed for 360° Growth
+            {language === 'hi' ? '360° सर्वांगीण विकास के लिए निर्मित' : 'Designed for 360° Growth'}
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500">World-class infrastructure for modern young achievers.</p>
+          <p className="text-xs sm:text-sm text-slate-500">
+            {language === 'hi' ? 'आधुनिक युवा प्रतिभाओं के लिए विश्वस्तरीय आधारभूत सुविधाएं।' : 'World-class infrastructure for modern young achievers.'}
+          </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {[
             {
-              title: 'Interactive Smart Classrooms',
-              desc: 'High-definition digital boards with 3D experiential learning modules.',
+              title: language === 'hi' ? 'इंटरएक्टिव स्मार्ट कक्षाएं' : 'Interactive Smart Classrooms',
+              desc: language === 'hi' ? '3D प्रायोगिक शिक्षण और उच्च गुणवत्ता डिजिटल पैनल।' : 'High-definition digital boards with 3D experiential learning modules.',
               icon: Laptop,
-              badge: 'Interactive Tech',
+              badge: language === 'hi' ? 'स्मार्ट तकनीक' : 'Interactive Tech',
               img: 'https://images.unsplash.com/photo-1509062522246-3755977927d7?w=600&auto=format&fit=crop&q=80'
             },
             {
-              title: 'STEM, AI & Robotics Lab',
-              desc: 'Dedicated microcontrollers, sensors, and coding kits for practical innovation.',
+              title: language === 'hi' ? 'एसटीईएम, एआई व रोबोटिक्स लैब' : 'STEM, AI & Robotics Lab',
+              desc: language === 'hi' ? 'कोडिंग, सेंसर और प्रयोगात्मक नवाचार हेतु समर्पित प्रयोगशाला।' : 'Dedicated microcontrollers, sensors, and coding kits for practical innovation.',
               icon: FlaskConical,
-              badge: 'Future Skills',
+              badge: language === 'hi' ? 'भविष्य के कौशल' : 'Future Skills',
               img: 'https://images.unsplash.com/photo-1532094349884-543bc11b234d?w=600&auto=format&fit=crop&q=80'
             },
             {
-              title: '5-Acre Sports Pavilion',
-              desc: 'Cricket nets, football turf, badminton court, and athletic tracks.',
+              title: language === 'hi' ? '5-एकड़ स्पोर्ट्स पैवेलियन' : '5-Acre Sports Pavilion',
+              desc: language === 'hi' ? 'क्रिकेट नेट्स, फुटबॉल मैदान, बैडमिंटन कोर्ट व एथलेटिक ट्रैक।' : 'Cricket nets, football turf, badminton court, and athletic tracks.',
               icon: Trophy,
-              badge: 'Fitness & Health',
+              badge: language === 'hi' ? 'स्वास्थ्य व फिटनेस' : 'Fitness & Health',
               img: 'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?w=600&auto=format&fit=crop&q=80'
             }
           ].map((f, i) => (
@@ -208,19 +226,21 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-bold text-pink-600 bg-pink-50 px-3 py-1 rounded-full mb-1">
               <Instagram className="w-3.5 h-3.5" />
-              <span>Campus Moments</span>
+              <span>{language === 'hi' ? 'परिसर की झलकियां' : 'Campus Moments'}</span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-              Life at Saraswati Vidya Mandir
+              {language === 'hi' ? `${settings.name} का जीवन` : `Life at ${settings.name}`}
             </h2>
-            <p className="text-xs text-slate-500">Live feed from our official Instagram channel.</p>
+            <p className="text-xs text-slate-500">
+              {language === 'hi' ? 'हमारे आधिकारिक इंस्टाग्राम चैनल से लाइव अपडेट।' : 'Live feed from our official Instagram channel.'}
+            </p>
           </div>
 
           <button
             onClick={() => onNavigate('gallery')}
             className="apple-card px-4 py-2 text-xs font-bold text-slate-800 hover:text-blue-600 flex items-center gap-1.5"
           >
-            <span>Explore All Media</span>
+            <span>{language === 'hi' ? 'सभी मीडिया देखें' : 'Explore All Media'}</span>
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
@@ -276,11 +296,15 @@ export const HomePage: React.FC<HomePageProps> = ({
           />
           <div className="space-y-2 text-center sm:text-left">
             <p className="text-sm sm:text-base text-slate-700 italic leading-relaxed">
-              “Education is the ignition of character, resilience, and curiosity. At Saraswati Vidya Mandir, we prepare ethical leaders for tomorrow.”
+              {language === 'hi'
+                ? '“शिक्षा केवल ज्ञान नहीं बल्कि चरित्र, अनुशासन और उत्सुकता का संचार है। सरस्वती विद्या मंदिर में हम कल के नैतिक नेतृत्व का निर्माण करते हैं।”'
+                : '“Education is the ignition of character, resilience, and curiosity. At Saraswati Vidya Mandir, we prepare ethical leaders for tomorrow.”'}
             </p>
             <div>
               <h4 className="font-bold text-slate-900 text-sm">Dr. R. K. Sharma</h4>
-              <p className="text-xs text-slate-500">Principal & Director • State Awardee</p>
+              <p className="text-xs text-slate-500">
+                {language === 'hi' ? 'प्रधानाचार्य एवं निदेशक • राज्य शिक्षक पुरस्कार विजेता' : 'Principal & Director • State Awardee'}
+              </p>
             </div>
           </div>
         </div>

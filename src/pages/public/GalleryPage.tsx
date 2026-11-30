@@ -106,62 +106,6 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
           </div>
         ))}
       </div>
-
-      {/* Apple macOS Full Lightbox Modal */}
-      {selectedPost && (
-        <div className="fixed inset-0 z-[100] w-screen h-screen bg-slate-950/80 backdrop-blur-2xl flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200">
-          <div className="apple-card-dark overflow-hidden max-w-2xl w-full shadow-2xl animate-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between p-4 border-b border-white/10">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-amber-500 via-pink-500 to-purple-600 p-0.5">
-                  <div className="w-full h-full bg-slate-900 rounded-full flex items-center justify-center">
-                    <Instagram className="w-3.5 h-3.5 text-pink-400" />
-                  </div>
-                </div>
-                <div>
-                  <span className="text-xs font-bold text-white block">svm_school_official</span>
-                  <span className="text-[10px] text-slate-400">{selectedPost.timestamp}</span>
-                </div>
-              </div>
-              <button
-                onClick={() => onSelectPost(null)}
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="aspect-video bg-black flex items-center justify-center overflow-hidden">
-              <img
-                src={selectedPost.media_url}
-                alt={selectedPost.caption}
-                className="w-full h-full object-contain"
-              />
-            </div>
-
-            <div className="p-5 space-y-3 bg-slate-900/90 text-white">
-              <p className="text-xs text-slate-200 leading-relaxed">
-                {selectedPost.caption}
-              </p>
-              <div className="flex justify-between items-center text-xs pt-2 border-t border-white/10">
-                <span className="text-pink-400 font-bold flex items-center gap-1.5">
-                  <Heart className="w-4 h-4 fill-pink-400" />
-                  <span>{selectedPost.likes} Likes</span>
-                </span>
-                <a
-                  href={selectedPost.permalink}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="apple-btn-primary flex items-center gap-1.5 px-3.5 py-1.5 text-white font-semibold text-xs"
-                >
-                  <span>Instagram</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

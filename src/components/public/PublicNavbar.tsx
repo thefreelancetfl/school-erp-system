@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { SchoolSettings } from '../../types';
 import { LanguageSwitcher } from '../common/LanguageSwitcher';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface PublicNavbarProps {
   settings: SchoolSettings;
@@ -29,13 +30,14 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
   onOpenLogin
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { t, language } = useLanguage();
 
   const navLinks = [
-    { id: 'home', label: 'Home', icon: Home },
-    { id: 'about', label: 'About', icon: Info },
-    { id: 'admissions', label: 'Admissions', icon: FileText },
-    { id: 'gallery', label: 'Gallery', icon: ImageIcon },
-    { id: 'contact', label: 'Contact', icon: Mail },
+    { id: 'home', label: t('home'), icon: Home },
+    { id: 'about', label: t('about'), icon: Info },
+    { id: 'admissions', label: t('admissions'), icon: FileText },
+    { id: 'gallery', label: t('gallery'), icon: ImageIcon },
+    { id: 'contact', label: t('contact'), icon: Mail },
   ];
 
   const handleNavClick = (id: string) => {
@@ -61,7 +63,7 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
               </div>
               <div className="text-left min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <h1 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight leading-tight group-hover:text-blue-600 transition-colors truncate max-w-[160px] sm:max-w-xs md:max-w-none">
+                  <h1 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight leading-tight group-hover:text-blue-600 transition-colors truncate max-w-[140px] sm:max-w-xs md:max-w-none">
                     {settings.name}
                   </h1>
                 </div>
@@ -72,14 +74,14 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
             </div>
 
             {/* macOS Segmented Capsule Navigation */}
-            <nav className="hidden lg:flex items-center p-1 bg-slate-100/70 rounded-full border border-slate-200/50 shadow-inner">
+            <nav className="hidden md:flex items-center p-1 bg-slate-100/70 rounded-full border border-slate-200/50 shadow-inner">
               {navLinks.map(link => {
                 const isActive = activeTab === link.id;
                 return (
                   <button
                     key={link.id}
                     onClick={() => handleNavClick(link.id)}
-                    className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 ${
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 ${
                       isActive
                         ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] font-bold'
                         : 'text-slate-500 hover:text-slate-900'
@@ -92,20 +94,20 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
             </nav>
 
             {/* Right Buttons: Apple System Accents */}
-            <div className="hidden sm:flex items-center gap-2">
+            <div className="hidden md:flex items-center gap-2">
               <LanguageSwitcher />
               <button
                 onClick={() => handleNavClick('admissions')}
-                className="hidden md:inline-flex px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50/80 hover:bg-blue-100/80 rounded-2xl border border-blue-200/50 transition-all min-h-[36px] items-center"
+                className="inline-flex px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50/80 hover:bg-blue-100/80 rounded-2xl border border-blue-200/50 transition-all min-h-[36px] items-center"
               >
-                Apply 2026-27
+                {t('apply_now')}
               </button>
               <button
                 onClick={onOpenLogin}
                 className="apple-btn-primary flex items-center gap-1.5 px-3.5 py-1.5 text-white text-xs font-semibold min-h-[36px]"
               >
                 <LogIn className="w-3.5 h-3.5" />
-                <span>Portal Login</span>
+                <span>{t('portal_login')}</span>
               </button>
             </div>
 
@@ -117,7 +119,7 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
                 className="apple-btn-primary px-3 py-1.5 text-xs font-semibold text-white flex items-center gap-1.5 min-h-[36px]"
               >
                 <LogIn className="w-3.5 h-3.5" />
-                <span>Login</span>
+                <span>{t('portal_login')}</span>
               </button>
               <button
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
