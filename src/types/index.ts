@@ -79,6 +79,8 @@ export interface StudentProfile {
   blood_group?: string;
   address: string;
   parent_phone: string;
+  concession_amount?: number;
+  concession_reason?: string;
 }
 
 export interface TeacherAttendance {
@@ -114,6 +116,7 @@ export interface FeeStructure {
   title: string;
   month?: string;
   type?: 'TUITION' | 'EXAM' | 'EVENT' | 'SPORTS' | 'OTHER';
+  billing_cycle?: 'MONTHLY' | 'QUARTERLY' | 'ANNUAL' | 'ONE_TIME';
   amount: number;
   due_date: string;
 }
@@ -125,6 +128,7 @@ export interface FeePayment {
   session_id: string;
   amount_paid: number;
   late_fine: number;
+  discount_amount?: number;
   utr_number: string;
   screenshot_url?: string;
   payment_mode?: 'UPI' | 'COUNTER_CASH' | 'COUNTER_POS' | 'BANK_TRANSFER';
@@ -177,10 +181,33 @@ export interface HomeworkNotice {
   id: string;
   type: 'HOMEWORK' | 'NOTICE';
   class_id?: string;
+  target_audience?: 'ALL' | 'PARENTS' | 'STAFF';
   title: string;
   description: string;
   attachment_url?: string;
   created_by: string;
+  created_at: string;
+}
+
+export interface TeacherLeave {
+  id: string;
+  teacher_id: string;
+  date: string;
+  leave_type: 'PAID' | 'UNPAID' | 'CASUAL' | 'MEDICAL';
+  reason: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  created_at: string;
+}
+
+export interface SubstitutionLog {
+  id: string;
+  date: string;
+  absent_teacher_id: string;
+  substitute_teacher_id: string;
+  class_id: string;
+  period_no: number;
+  subject: string;
+  notes?: string;
   created_at: string;
 }
 

@@ -18,7 +18,8 @@ import {
   RefreshCw,
   Video,
   MessageSquare,
-  Trash2
+  Trash2,
+  Bell
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../services/db';
@@ -47,7 +48,29 @@ export const TeacherDashboard: React.FC = () => {
   const teacherProfile = currentUser ? data.teachersProfile[currentUser.id] : null;
 
   // Active Tab
-  const [activeTab, setActiveTab] = useState<'attendance' | 'student_att' | 'marks' | 'fee_collection' | 'remarks'>('attendance');
+  const [activeTab, setActiveTab] = useState<'attendance' | 'student_att' | 'marks' | 'fee_collection' | 'remarks' | 'notices'>('attendance');
+
+  // Leave Application state
+  const [leaveDate, setLeaveDate] = useState(new Date().toISOString().split('T')[0]);
+  const [leaveType, setLeaveType] = useState<'CASUAL' | 'MEDICAL' | 'PAID' | 'UNPAID'>('CASUAL');
+  const [leaveReason, setLeaveReason] = useState('');
+
+  const handleApplyLeave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser || !leaveReason.trim()) return;
+    db.applyTeacherLeave({
+      id: `tlv_${Date.now()}`,
+      teacher_id: currentUser.id,
+      date: leaveDate,
+      leave_type: leaveType,
+      reason: leaveReason.trim(),
+      status: 'PENDING',
+      created_at: new Date().toISOString().replace('T', ' ').substring(0, 16)
+    });
+    setLeaveReason('');
+    refresh();
+    alert('अवकाश आवेदन सफलतापूर्वक प्रधानाचार्य को भेज दिया गया है!');
+  };
 
   // GPS & Camera Selfie state
   const [gpsDistance, setGpsDistance] = useState<number | null>(null);
@@ -407,6 +430,7 @@ export const TeacherDashboard: React.FC = () => {
               { id: 'marks', label: 'Marks & Remarks', icon: Award },
               { id: 'fee_collection', label: 'Offline Fees', icon: Upload },
               { id: 'remarks', label: 'Student Remarks', icon: MessageSquare },
+              { id: 'notices', label: 'Notice Board', icon: Bell },
             ].map(tab => (
               <button
                 key={tab.id}
@@ -665,6 +689,121 @@ export const TeacherDashboard: React.FC = () => {
                   </button>
                 </div>
               )}
+            </div>
+
+            {/* Leave Application & Assigned Substitution Periods */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-amber-600" />
+                  <span>Apply for Leave (अवकाश आवेदन)</span>
+                </h3>
+                <form onSubmit={handleApplyLeave} className="space-y-3 text-xs">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Leave Date *</label>
+                      <input
+                        type="date"
+                        required
+                        value={leaveDate}
+                        onChange={e => setLeaveDate(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Leave Type</label>
+                      <select
+                        value={leaveType}
+                        onChange={e => setLeaveType(e.target.value as any)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold"
+                      >
+                        <option value="CASUAL">Casual Leave (CL)</option>
+                        <option value="MEDICAL">Medical Leave (ML)</option>
+                        <option value="PAID">Paid Leave</option>
+                        <option value="UNPAID">Unpaid Leave</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Reason *</label>
+                    <textarea
+                      rows={2}
+                      required
+                      placeholder="कारण लिखें..."
+                      value={leaveReason}
+                      onChange={e => setLeaveReason(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs shadow"
+                  >
+                    Submit Leave Request
+                  </button>
+                </form>
+
+                {/* My Leave History */}
+                <div className="pt-3 border-t border-slate-100 space-y-2">
+                  <h4 className="text-xs font-bold text-slate-700">My Leave History</h4>
+                  {(data.teacherLeaves || []).filter(l => l.teacher_id === currentUser?.id).length === 0 ? (
+                    <p className="text-[11px] text-slate-400">No leave requests submitted.</p>
+                  ) : (
+                    (data.teacherLeaves || []).filter(l => l.teacher_id === currentUser?.id).map(lv => (
+                      <div key={lv.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex justify-between items-center text-[11px]">
+                        <div>
+                          <span className="font-bold text-slate-800">{lv.date}</span> • <span className="text-slate-500">{lv.leave_type}</span>
+                          <p className="text-slate-600">{lv.reason}</p>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          lv.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-800'
+                          : lv.status === 'REJECTED' ? 'bg-rose-100 text-rose-800'
+                          : 'bg-amber-100 text-amber-800'
+                        }`}>
+                          {lv.status}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-purple-700" />
+                  <span>My Assigned Substitution Periods (वैकल्पिक पीरियड ड्यूटी)</span>
+                </h3>
+                {(() => {
+                  const mySubs = (data.substitutionLogs || []).filter(s => s.substitute_teacher_id === currentUser?.id);
+                  if (mySubs.length === 0) {
+                    return <p className="text-xs text-slate-400 py-4">No substitution arrangements assigned to you.</p>;
+                  }
+                  return (
+                    <div className="space-y-2.5">
+                      {mySubs.map(sub => {
+                        const absT = data.users.find(u => u.id === sub.absent_teacher_id);
+                        const cls = data.classes.find(c => c.id === sub.class_id);
+                        return (
+                          <div key={sub.id} className="p-3.5 rounded-xl bg-purple-50/70 border border-purple-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                            <div>
+                              <div className="font-bold text-purple-950">
+                                {sub.date} • Period {sub.period_no} • {cls?.name} - {cls?.section} ({sub.subject})
+                              </div>
+                              <div className="text-[11px] text-purple-700">
+                                In place of: <span className="font-semibold">{absT?.full_name}</span>
+                                {sub.notes && ` • Note: ${sub.notes}`}
+                              </div>
+                            </div>
+                            <span className="px-2.5 py-1 rounded-full bg-purple-700 text-white text-[10px] font-bold self-start sm:self-center">
+                              Assigned Arrangement
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </div>
             </div>
           </div>
         )}
@@ -1125,6 +1264,39 @@ export const TeacherDashboard: React.FC = () => {
             </div>
           </div>
         )}
+
+        {/* TAB 6: STAFF NOTICE & CIRCULAR BOARD */}
+        {activeTab === 'notices' && (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+            <div className="border-b border-slate-100 pb-3">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Bell className="w-5 h-5 text-blue-700" />
+                <span>School Circulars & Staff Notice Board (स्कूल सूचना पट्ट)</span>
+              </h3>
+              <p className="text-xs text-slate-500">
+                प्रधानाचार्य एवं प्रशासन द्वारा जारी सभी आधिकारिक सूचनाएं और स्टाफ निर्देश।
+              </p>
+            </div>
+            <div className="space-y-3">
+              {data.homeworkNotices
+                .filter(n => n.type === 'NOTICE' && (!n.target_audience || n.target_audience === 'ALL' || n.target_audience === 'STAFF'))
+                .map(notice => (
+                  <div key={notice.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2 text-xs">
+                    <div className="flex justify-between items-start gap-2">
+                      <h4 className="font-bold text-slate-900 text-sm">{notice.title}</h4>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800">
+                          {notice.target_audience || 'ALL'}
+                        </span>
+                        <span className="text-[10px] text-slate-400">{notice.created_at}</span>
+                      </div>
+                    </div>
+                    <p className="text-slate-600 leading-relaxed">{notice.description}</p>
+                  </div>
+                ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Mobile Fixed Bottom Navigation Bar for Teachers */}
@@ -1135,6 +1307,7 @@ export const TeacherDashboard: React.FC = () => {
           { id: 'marks', label: 'Marks', icon: Award },
           { id: 'fee_collection', label: 'Fees', icon: Upload },
           { id: 'remarks', label: 'Remarks', icon: MessageSquare },
+          { id: 'notices', label: 'Notices', icon: Bell },
         ].map(tab => {
           const isActive = activeTab === tab.id;
           return (

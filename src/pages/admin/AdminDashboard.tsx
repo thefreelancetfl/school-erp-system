@@ -40,7 +40,7 @@ import {
   HomeworkNotice
 } from '../../types';
 import { getCurrentCoordinates, calculateDistanceMeters } from '../../utils/geo';
-import { sendFeeReminder, sendReceiptWhatsApp, openWhatsApp } from '../../utils/whatsapp';
+import { sendFeeReminder, sendReceiptWhatsApp, openWhatsApp, sendAbsentAlert } from '../../utils/whatsapp';
 import { calculateTeacherSalary } from '../../utils/salary';
 import { StudentIDCard } from '../../components/common/StudentIDCard';
 import { useAuth } from '../../context/AuthContext';
@@ -48,7 +48,7 @@ import { useAuth } from '../../context/AuthContext';
 export const AdminDashboard: React.FC = () => {
   const { currentUser } = useAuth();
   const isAccountant = currentUser?.role === 'ACCOUNTANT';
-  const [activeTab, setActiveTab] = useState<'overview' | 'settings' | 'sessions' | 'teachers' | 'students' | 'classes' | 'fees' | 'payroll' | 'idcards' | 'notices'>(
+  const [activeTab, setActiveTab] = useState<'overview' | 'settings' | 'sessions' | 'teachers' | 'students' | 'classes' | 'fees' | 'attendance_sub' | 'payroll' | 'idcards' | 'notices'>(
     isAccountant ? 'fees' : 'overview'
   );
   
@@ -70,7 +70,26 @@ export const AdminDashboard: React.FC = () => {
   const [newFeeAmount, setNewFeeAmount] = useState(2450);
   const [newFeeMonth, setNewFeeMonth] = useState('2027-01');
   const [newFeeType, setNewFeeType] = useState<'TUITION' | 'EXAM' | 'EVENT' | 'SPORTS' | 'OTHER'>('TUITION');
+  const [newFeeBillingCycle, setNewFeeBillingCycle] = useState<'MONTHLY' | 'QUARTERLY' | 'ANNUAL' | 'ONE_TIME'>('MONTHLY');
   const [newFeeDueDate, setNewFeeDueDate] = useState('2027-01-10');
+
+  // Class/Section Due & Concession Tracker state
+  const [dueTrackerClassId, setDueTrackerClassId] = useState<string>('all');
+  const [editingConcessionStudentId, setEditingConcessionStudentId] = useState<string | null>(null);
+  const [concessionAmountInput, setConcessionAmountInput] = useState<number>(0);
+  const [concessionReasonInput, setConcessionReasonInput] = useState<string>('Sibling Discount');
+
+  // Attendance & Substitution state
+  const [absenteeDate, setAbsenteeDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [subForm, setSubForm] = useState({
+    date: new Date().toISOString().split('T')[0],
+    absent_teacher_id: 'usr_t2',
+    substitute_teacher_id: 'usr_t1',
+    class_id: 'cls_10a',
+    period_no: 1,
+    subject: 'Mathematics',
+    notes: ''
+  });
 
   // Settings form
   const [settingsForm, setSettingsForm] = useState<SchoolSettings>(data.settings);
@@ -127,7 +146,8 @@ export const AdminDashboard: React.FC = () => {
   const [noticeForm, setNoticeForm] = useState({
     title: '',
     description: '',
-    type: 'NOTICE' as 'NOTICE' | 'HOMEWORK'
+    type: 'NOTICE' as 'NOTICE' | 'HOMEWORK',
+    target_audience: 'ALL' as 'ALL' | 'PARENTS' | 'STAFF'
   });
 
   // Screenshot modal preview
@@ -262,6 +282,7 @@ export const AdminDashboard: React.FC = () => {
       title: newFeeTitle,
       month: newFeeMonth,
       type: newFeeType,
+      billing_cycle: newFeeBillingCycle,
       amount: Number(newFeeAmount),
       due_date: newFeeDueDate
     };
@@ -270,6 +291,41 @@ export const AdminDashboard: React.FC = () => {
     setNewFeeTitle('');
     refresh();
     alert('नया शुल्क मद (Fee Head) सफलतापूर्वक जोड़ दिया गया!');
+  };
+
+  // Save Student Concession
+  const handleSaveConcession = (studentId: string) => {
+    db.updateStudentConcession(studentId, concessionAmountInput, concessionReasonInput);
+    setEditingConcessionStudentId(null);
+    refresh();
+  };
+
+  // Leave & Substitution Handlers
+  const handleLeaveDecision = (leaveId: string, status: 'APPROVED' | 'REJECTED') => {
+    db.updateLeaveStatus(leaveId, status);
+    refresh();
+  };
+
+  const handleAddSubstitution = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (subForm.absent_teacher_id === subForm.substitute_teacher_id) {
+      alert('अनुपस्थित शिक्षक और वैकल्पिक शिक्षक अलग-अलग होने चाहिए।');
+      return;
+    }
+    db.addSubstitutionLog({
+      id: `sub_${Date.now()}`,
+      date: subForm.date,
+      absent_teacher_id: subForm.absent_teacher_id,
+      substitute_teacher_id: subForm.substitute_teacher_id,
+      class_id: subForm.class_id,
+      period_no: Number(subForm.period_no),
+      subject: subForm.subject,
+      notes: subForm.notes,
+      created_at: new Date().toISOString().replace('T', ' ').substring(0, 16)
+    });
+    setSubForm({ ...subForm, notes: '' });
+    refresh();
+    alert('वैकल्पिक पीरियड व्यवस्था (Substitution) सफलतापूर्वक सहेजी गई!');
   };
 
   // Delete Fee Structure
@@ -389,12 +445,13 @@ export const AdminDashboard: React.FC = () => {
     db.addHomeworkNotice({
       id: `notice_${Date.now()}`,
       type: noticeForm.type,
+      target_audience: noticeForm.target_audience,
       title: noticeForm.title,
       description: noticeForm.description,
       created_by: 'usr_admin',
       created_at: new Date().toISOString().replace('T', ' ').substring(0, 16)
     });
-    setNoticeForm({ title: '', description: '', type: 'NOTICE' });
+    setNoticeForm({ title: '', description: '', type: 'NOTICE', target_audience: 'ALL' });
     refresh();
     alert('सूचना सफलतापूर्वक प्रकाशित कर दी गई!');
   };
@@ -467,6 +524,7 @@ export const AdminDashboard: React.FC = () => {
               { id: 'students', label: 'Students', icon: GraduationCap },
               { id: 'classes', label: 'Classes', icon: Building },
               { id: 'fees', label: 'Fees & Counter', icon: CreditCard, badge: pendingPayments.length },
+              { id: 'attendance_sub', label: 'Attendance & Sub', icon: UserCheck },
               { id: 'payroll', label: 'Payroll', icon: DollarSign },
               { id: 'idcards', label: 'ID Cards', icon: Printer },
               { id: 'notices', label: 'Notices', icon: Bell },
@@ -1345,63 +1403,162 @@ export const AdminDashboard: React.FC = () => {
               )}
             </div>
 
-            {/* Fee Defaulter List (Module A) */}
+            {/* Class & Section-Wise Fee, Concession & Due Tracker */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
-              <div className="flex justify-between items-center">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-100 pb-3">
                 <div>
-                  <h3 className="text-base font-bold text-rose-700 flex items-center gap-2">
+                  <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 text-rose-600" />
-                    <span>Fee Defaulters & Pending Due Reminders</span>
+                    <span>Class & Section-Wise Fee, Concession & Due Tracker</span>
                   </h3>
-                  <p className="text-xs text-slate-500">Students with pending dues for active academic session.</p>
+                  <p className="text-xs text-slate-500">
+                    हर कक्षा-सेक्शन के छात्र का कुल शुल्क, स्वीकृत छूट (Concession), जमा राशि और शेष बकाया (Net Due) ट्रैक करें।
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="font-semibold text-slate-600">Class / Section:</span>
+                  <select
+                    value={dueTrackerClassId}
+                    onChange={e => setDueTrackerClassId(e.target.value)}
+                    className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                  >
+                    <option value="all">सभी कक्षाएं (All Classes)</option>
+                    {data.classes.map(c => (
+                      <option key={c.id} value={c.id}>{c.name} - {c.section}</option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
               <div className="overflow-x-auto text-xs">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="bg-rose-50/70 text-slate-800 border-b border-rose-200">
+                    <tr className="bg-slate-50 text-slate-800 border-b border-slate-200">
                       <th className="py-2.5 px-3 font-semibold">Adm No</th>
-                      <th className="py-2.5 px-3 font-semibold">Student Name</th>
-                      <th className="py-2.5 px-3 font-semibold">Class</th>
-                      <th className="py-2.5 px-3 font-semibold">Due Amount</th>
+                      <th className="py-2.5 px-3 font-semibold">Student & Class</th>
+                      <th className="py-2.5 px-3 font-semibold">Dec Fee</th>
+                      <th className="py-2.5 px-3 font-semibold">Concession (छूट)</th>
+                      <th className="py-2.5 px-3 font-semibold">Paid (Dec)</th>
                       <th className="py-2.5 px-3 font-semibold">Late Fine</th>
-                      <th className="py-2.5 px-3 font-semibold">Total Pending</th>
-                      <th className="py-2.5 px-3 font-semibold">Parent Phone</th>
-                      <th className="py-2.5 px-3 font-semibold">One-Click WhatsApp Reminder</th>
+                      <th className="py-2.5 px-3 font-semibold">Net Due</th>
+                      <th className="py-2.5 px-3 font-semibold">Action / Reminder</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-slate-700">
                     {students
                       .filter(s => {
-                        const paid = data.feePayments.some(p => p.student_id === s.id && p.status === 'APPROVED');
-                        return !paid;
+                        const prof = data.studentsProfile[s.id];
+                        return dueTrackerClassId === 'all' || prof?.class_id === dueTrackerClassId;
                       })
                       .map(s => {
                         const prof = data.studentsProfile[s.id];
                         const cls = data.classes.find(c => c.id === prof?.class_id);
                         const feeStructure = data.feeStructures.find(f => f.class_id === prof?.class_id) || data.feeStructures[0];
-                        const dueAmount = feeStructure ? feeStructure.amount : 2400;
-                        const lateFine = data.settings.late_fee_amount;
-                        const total = dueAmount + lateFine;
+                        const baseFee = feeStructure ? feeStructure.amount : 2450;
+                        const concession = prof?.concession_amount || 0;
+                        const decApprovedPayments = data.feePayments.filter(
+                          p => p.student_id === s.id && p.status === 'APPROVED' && (p.month_name?.toLowerCase().includes('december 2026') || p.fee_structure_id === 'fee_10a_dec')
+                        );
+                        const paidDec = decApprovedPayments.reduce((sum, p) => sum + p.amount_paid, 0);
+                        const isDecPaid = paidDec >= Math.max(0, baseFee - concession);
+                        const lateFine = isDecPaid ? 0 : data.settings.late_fee_amount;
+                        const netDue = Math.max(0, baseFee - concession - paidDec + lateFine);
+                        const isEditing = editingConcessionStudentId === s.id;
 
                         return (
                           <tr key={s.id} className="hover:bg-slate-50">
                             <td className="py-2.5 px-3 font-mono font-semibold">{prof?.admission_no}</td>
-                            <td className="py-2.5 px-3 font-bold text-slate-900">{s.full_name}</td>
-                            <td className="py-2.5 px-3">{cls?.name}-{cls?.section}</td>
-                            <td className="py-2.5 px-3">₹{dueAmount}</td>
-                            <td className="py-2.5 px-3 text-rose-600 font-semibold">+₹{lateFine}</td>
-                            <td className="py-2.5 px-3 font-bold text-rose-700">₹{total}</td>
-                            <td className="py-2.5 px-3 font-mono">{prof?.parent_phone}</td>
                             <td className="py-2.5 px-3">
-                              <button
-                                onClick={() => sendFeeReminder(s.full_name, total, feeStructure?.due_date || '10th', prof?.parent_phone || '', data.settings.name, data.settings.upi_id)}
-                                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold flex items-center gap-1.5 shadow-sm text-xs"
-                              >
-                                <Send className="w-3.5 h-3.5" />
-                                <span>Send WhatsApp Reminder</span>
-                              </button>
+                              <div className="font-bold text-slate-900">{s.full_name}</div>
+                              <div className="text-[10px] text-slate-500">{cls?.name} - {cls?.section}</div>
+                            </td>
+                            <td className="py-2.5 px-3 font-semibold">₹{baseFee}</td>
+                            <td className="py-2.5 px-3">
+                              {isEditing ? (
+                                <div className="flex flex-col gap-1 min-w-[140px]">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    value={concessionAmountInput}
+                                    onChange={e => setConcessionAmountInput(Number(e.target.value))}
+                                    className="w-full px-2 py-1 border border-purple-300 rounded text-xs font-bold"
+                                    placeholder="₹ Amount"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={concessionReasonInput}
+                                    onChange={e => setConcessionReasonInput(e.target.value)}
+                                    className="w-full px-2 py-1 border border-purple-300 rounded text-[10px]"
+                                    placeholder="Reason (e.g. Sibling)"
+                                  />
+                                  <div className="flex gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSaveConcession(s.id)}
+                                      className="px-2 py-0.5 bg-emerald-600 text-white rounded text-[10px] font-bold"
+                                    >
+                                      Save
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingConcessionStudentId(null)}
+                                      className="px-2 py-0.5 bg-slate-200 text-slate-700 rounded text-[10px]"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <div className="flex items-center gap-1.5">
+                                  <div>
+                                    <span className={`font-bold ${concession > 0 ? 'text-indigo-700' : 'text-slate-400'}`}>
+                                      {concession > 0 ? `-₹${concession}` : '₹0'}
+                                    </span>
+                                    {prof?.concession_reason && concession > 0 && (
+                                      <span className="block text-[10px] text-indigo-500">{prof.concession_reason}</span>
+                                    )}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingConcessionStudentId(s.id);
+                                      setConcessionAmountInput(concession);
+                                      setConcessionReasonInput(prof?.concession_reason || 'Sibling Discount');
+                                    }}
+                                    className="px-1.5 py-0.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded text-[10px] font-semibold"
+                                  >
+                                    Edit
+                                  </button>
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 font-bold text-emerald-700">₹{paidDec}</td>
+                            <td className="py-2.5 px-3 text-rose-600 font-semibold">{lateFine > 0 ? `+₹${lateFine}` : '₹0'}</td>
+                            <td className="py-2.5 px-3">
+                              {netDue === 0 ? (
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                                  Cleared (₹0)
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-xs font-extrabold">
+                                  ₹{netDue} Due
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              {netDue > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => sendFeeReminder(s.full_name, netDue, feeStructure?.due_date || '10th', prof?.parent_phone || '', data.settings.name, data.settings.upi_id)}
+                                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold flex items-center gap-1.5 shadow-sm text-[11px]"
+                                >
+                                  <Send className="w-3 h-3" />
+                                  <span>WhatsApp Due</span>
+                                </button>
+                              ) : (
+                                <span className="text-[11px] text-emerald-600 font-semibold">No Due</span>
+                              )}
                             </td>
                           </tr>
                         );
@@ -1557,7 +1714,7 @@ export const AdminDashboard: React.FC = () => {
                           <td className="py-2.5 px-3 font-bold text-slate-900">{f.title}</td>
                           <td className="py-2.5 px-3">
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
-                              {f.type || 'TUITION'}
+                              {f.type || 'TUITION'} • {f.billing_cycle || 'MONTHLY'}
                             </span>
                           </td>
                           <td className="py-2.5 px-3 font-semibold">
@@ -1658,15 +1815,30 @@ export const AdminDashboard: React.FC = () => {
                       </div>
                     </div>
 
-                    <div>
-                      <label className="block font-semibold text-slate-700 mb-1">नियत तारीख (Due Date) *</label>
-                      <input
-                        type="date"
-                        required
-                        value={newFeeDueDate}
-                        onChange={e => setNewFeeDueDate(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                      />
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">बिलिंग साइकल (Billing Cycle)</label>
+                        <select
+                          value={newFeeBillingCycle}
+                          onChange={e => setNewFeeBillingCycle(e.target.value as any)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-semibold"
+                        >
+                          <option value="MONTHLY">मासिक (Monthly)</option>
+                          <option value="QUARTERLY">तिमाही (Quarterly)</option>
+                          <option value="ANNUAL">वार्षिक (Annual)</option>
+                          <option value="ONE_TIME">एकमुश्त (One-Time)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">नियत तारीख (Due Date) *</label>
+                        <input
+                          type="date"
+                          required
+                          value={newFeeDueDate}
+                          onChange={e => setNewFeeDueDate(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                        />
+                      </div>
                     </div>
 
                     <div className="pt-3 border-t border-slate-100 flex gap-2">
@@ -1688,6 +1860,322 @@ export const AdminDashboard: React.FC = () => {
                 </div>
               </div>
             )}
+          </div>
+        )}
+
+        {/* 7.5. CONSOLIDATED ABSENTEE LIST, TEACHER LEAVE & SUBSTITUTION LOG */}
+        {activeTab === 'attendance_sub' && (
+          <div className="space-y-6">
+            {/* Daily Consolidated Absentee List */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-100 pb-3">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <UserCheck className="w-4 h-4 text-rose-600" />
+                    <span>Daily Consolidated Absentee List (अनुपस्थित छात्रों की सूची)</span>
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    चयनित तिथि पर सभी कक्षाओं में अनुपस्थित (Absent / Leave) छात्रों का विवरण और एक-क्लिक WhatsApp सूचना।
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="font-semibold text-slate-600">Date:</span>
+                  <input
+                    type="date"
+                    value={absenteeDate}
+                    onChange={e => setAbsenteeDate(e.target.value)}
+                    className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                  />
+                </div>
+              </div>
+
+              {(() => {
+                const absentees = data.studentAttendance.filter(
+                  a => a.date === absenteeDate && (a.status === 'ABSENT' || a.status === 'LEAVE')
+                );
+                if (absentees.length === 0) {
+                  return (
+                    <div className="py-6 text-center text-xs text-slate-400">
+                      चयनित तिथि ({absenteeDate}) के लिए कोई छात्र अनुपस्थित चिह्नित नहीं है। (टीचर पोर्टल से उपस्थिति दर्ज होने पर सूची यहाँ स्वतः दिखेगी।)
+                    </div>
+                  );
+                }
+                return (
+                  <div className="overflow-x-auto text-xs">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-rose-50/70 text-slate-800 border-b border-rose-200">
+                          <th className="py-2.5 px-3 font-semibold">Class & Section</th>
+                          <th className="py-2.5 px-3 font-semibold">Roll No</th>
+                          <th className="py-2.5 px-3 font-semibold">Student Name</th>
+                          <th className="py-2.5 px-3 font-semibold">Status</th>
+                          <th className="py-2.5 px-3 font-semibold">Parent Phone</th>
+                          <th className="py-2.5 px-3 font-semibold">Alert</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-slate-700">
+                        {absentees.map(rec => {
+                          const s = data.users.find(u => u.id === rec.student_id);
+                          const prof = data.studentsProfile[rec.student_id];
+                          const cls = data.classes.find(c => c.id === rec.class_id);
+                          return (
+                            <tr key={rec.id} className="hover:bg-slate-50">
+                              <td className="py-2.5 px-3 font-semibold">{cls?.name} - {cls?.section}</td>
+                              <td className="py-2.5 px-3 font-mono">{prof?.roll_no}</td>
+                              <td className="py-2.5 px-3 font-bold text-slate-900">{s?.full_name}</td>
+                              <td className="py-2.5 px-3">
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${rec.status === 'ABSENT' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>
+                                  {rec.status}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3 font-mono">{prof?.parent_phone}</td>
+                              <td className="py-2.5 px-3">
+                                <button
+                                  type="button"
+                                  onClick={() => sendAbsentAlert(s?.full_name || '', absenteeDate, prof?.parent_phone || '', data.settings.name)}
+                                  className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold flex items-center gap-1 text-[11px]"
+                                >
+                                  <Send className="w-3 h-3" />
+                                  <span>WhatsApp Parent</span>
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Teacher Leave Approval Queue */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-amber-600" />
+                  <span>Teacher Leave Requests (शिक्षक अवकाश आवेदन)</span>
+                </h3>
+                <p className="text-xs text-slate-500">शिक्षकों के अवकाश आवेदनों को स्वीकृत या अस्वीकृत करें।</p>
+              </div>
+
+              <div className="overflow-x-auto text-xs">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 text-slate-700 border-b border-slate-200">
+                      <th className="py-2.5 px-3 font-semibold">Teacher</th>
+                      <th className="py-2.5 px-3 font-semibold">Leave Date</th>
+                      <th className="py-2.5 px-3 font-semibold">Type</th>
+                      <th className="py-2.5 px-3 font-semibold">Reason</th>
+                      <th className="py-2.5 px-3 font-semibold">Status</th>
+                      <th className="py-2.5 px-3 font-semibold">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-slate-700">
+                    {(data.teacherLeaves || []).map(lv => {
+                      const t = data.users.find(u => u.id === lv.teacher_id);
+                      return (
+                        <tr key={lv.id} className="hover:bg-slate-50">
+                          <td className="py-2.5 px-3 font-bold text-slate-900">{t?.full_name}</td>
+                          <td className="py-2.5 px-3 font-mono">{lv.date}</td>
+                          <td className="py-2.5 px-3">
+                            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">{lv.leave_type}</span>
+                          </td>
+                          <td className="py-2.5 px-3">{lv.reason}</td>
+                          <td className="py-2.5 px-3">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              lv.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-800'
+                              : lv.status === 'REJECTED' ? 'bg-rose-100 text-rose-800'
+                              : 'bg-amber-100 text-amber-800'
+                            }`}>
+                              {lv.status}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            {lv.status === 'PENDING' ? (
+                              <div className="flex gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleLeaveDecision(lv.id, 'APPROVED')}
+                                  className="px-2.5 py-1 bg-emerald-600 text-white rounded-lg font-bold text-[11px]"
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleLeaveDecision(lv.id, 'REJECTED')}
+                                  className="px-2.5 py-1 bg-rose-100 text-rose-700 rounded-lg font-bold text-[11px]"
+                                >
+                                  Reject
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-slate-400">Processed</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Period Substitution / Arrangement Log */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-purple-700" />
+                  <span>Assign Period Substitution (वैकल्पिक पीरियड व्यवस्था)</span>
+                </h3>
+                <form onSubmit={handleAddSubstitution} className="space-y-3 text-xs">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Date *</label>
+                      <input
+                        type="date"
+                        required
+                        value={subForm.date}
+                        onChange={e => setSubForm({ ...subForm, date: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Period No *</label>
+                      <select
+                        value={subForm.period_no}
+                        onChange={e => setSubForm({ ...subForm, period_no: Number(e.target.value) })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold"
+                      >
+                        {[1, 2, 3, 4, 5, 6, 7, 8].map(p => (
+                          <option key={p} value={p}>Period {p}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Absent Teacher (अवकाश पर शिक्षक) *</label>
+                    <select
+                      value={subForm.absent_teacher_id}
+                      onChange={e => setSubForm({ ...subForm, absent_teacher_id: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"
+                    >
+                      {teachers.map(t => (
+                        <option key={t.id} value={t.id}>{t.full_name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Substitute Teacher (वैकल्पिक शिक्षक) *</label>
+                    <select
+                      value={subForm.substitute_teacher_id}
+                      onChange={e => setSubForm({ ...subForm, substitute_teacher_id: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-emerald-800"
+                    >
+                      {teachers.map(t => (
+                        <option key={t.id} value={t.id}>{t.full_name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Class *</label>
+                      <select
+                        value={subForm.class_id}
+                        onChange={e => setSubForm({ ...subForm, class_id: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"
+                      >
+                        {data.classes.map(c => (
+                          <option key={c.id} value={c.id}>{c.name} - {c.section}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Subject *</label>
+                      <input
+                        type="text"
+                        required
+                        value={subForm.subject}
+                        onChange={e => setSubForm({ ...subForm, subject: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Instructions / Notes</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Revision of Chapter 4"
+                      value={subForm.notes}
+                      onChange={e => setSubForm({ ...subForm, notes: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-xl text-xs shadow"
+                  >
+                    Save Substitution Arrangement
+                  </button>
+                </form>
+              </div>
+
+              <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+                <h3 className="text-sm font-bold text-slate-900">Active Substitution Log (वैकल्पिक व्यवस्था लॉग)</h3>
+                <div className="overflow-x-auto text-xs">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 text-slate-700 border-b border-slate-200">
+                        <th className="py-2 px-3 font-semibold">Date & Period</th>
+                        <th className="py-2 px-3 font-semibold">Class & Subject</th>
+                        <th className="py-2 px-3 font-semibold">Absent Teacher</th>
+                        <th className="py-2 px-3 font-semibold">Assigned Substitute</th>
+                        <th className="py-2 px-3 font-semibold">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                      {(data.substitutionLogs || []).map(sub => {
+                        const absT = data.users.find(u => u.id === sub.absent_teacher_id);
+                        const subT = data.users.find(u => u.id === sub.substitute_teacher_id);
+                        const cls = data.classes.find(c => c.id === sub.class_id);
+                        return (
+                          <tr key={sub.id} className="hover:bg-slate-50">
+                            <td className="py-2.5 px-3">
+                              <div className="font-mono font-bold">{sub.date}</div>
+                              <span className="px-2 py-0.5 bg-purple-50 text-purple-700 rounded text-[10px] font-bold">Period {sub.period_no}</span>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <div className="font-bold text-slate-900">{cls?.name} - {cls?.section}</div>
+                              <div className="text-[11px] text-slate-500">{sub.subject}</div>
+                              {sub.notes && <div className="text-[10px] text-slate-400 italic">{sub.notes}</div>}
+                            </td>
+                            <td className="py-2.5 px-3 text-rose-700 font-medium">{absT?.full_name}</td>
+                            <td className="py-2.5 px-3 text-emerald-800 font-bold">{subT?.full_name}</td>
+                            <td className="py-2.5 px-3">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  db.deleteSubstitutionLog(sub.id);
+                                  refresh();
+                                }}
+                                className="text-rose-600 hover:underline font-bold"
+                              >
+                                Remove
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
           </div>
         )}
 
@@ -1911,6 +2399,19 @@ export const AdminDashboard: React.FC = () => {
                 </div>
 
                 <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Target Audience (किसके लिए)</label>
+                  <select
+                    value={noticeForm.target_audience}
+                    onChange={e => setNoticeForm({ ...noticeForm, target_audience: e.target.value as any })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-semibold"
+                  >
+                    <option value="ALL">All (Parents & Staff दोनों)</option>
+                    <option value="PARENTS">Parents & Students Only (अभिभावक/छात्र)</option>
+                    <option value="STAFF">Teachers & Staff Only (केवल स्टाफ)</option>
+                  </select>
+                </div>
+
+                <div>
                   <label className="block font-semibold text-slate-700 mb-1">Notice Details</label>
                   <textarea
                     rows={4}
@@ -1936,9 +2437,14 @@ export const AdminDashboard: React.FC = () => {
               <div className="space-y-3">
                 {data.homeworkNotices.filter(n => n.type === 'NOTICE').map(notice => (
                   <div key={notice.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2 text-xs">
-                    <div className="flex justify-between items-start">
+                    <div className="flex justify-between items-start gap-2">
                       <h4 className="font-bold text-slate-900 text-sm">{notice.title}</h4>
-                      <span className="text-[10px] text-slate-400">{notice.created_at}</span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800">
+                          {notice.target_audience || 'ALL'}
+                        </span>
+                        <span className="text-[10px] text-slate-400">{notice.created_at}</span>
+                      </div>
                     </div>
                     <p className="text-slate-600 leading-relaxed">{notice.description}</p>
                   </div>

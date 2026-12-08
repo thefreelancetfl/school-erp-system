@@ -19,7 +19,9 @@ import {
   ExamRemark,
   HomeworkNotice,
   InstagramPost,
-  StudentRemark
+  StudentRemark,
+  TeacherLeave,
+  SubstitutionLog
 } from '../types';
 
 const STORAGE_KEY = 'school_erp_d1_database_v1';
@@ -41,6 +43,8 @@ export interface DatabaseState {
   homeworkNotices: HomeworkNotice[];
   instagramPosts: InstagramPost[];
   studentRemarks: StudentRemark[];
+  teacherLeaves: TeacherLeave[];
+  substitutionLogs: SubstitutionLog[];
 }
 
 // Initial Seed Data matching seed.sql
@@ -249,7 +253,9 @@ export const initialSeed: DatabaseState = {
       dob: '2010-08-22',
       blood_group: 'B+',
       address: 'Flat 204, Royal Heights, Janakpuri, New Delhi',
-      parent_phone: '9872223344'
+      parent_phone: '9872223344',
+      concession_amount: 300,
+      concession_reason: 'Sibling Discount'
     },
     'usr_s3': {
       user_id: 'usr_s3',
@@ -603,6 +609,7 @@ export const initialSeed: DatabaseState = {
     {
       id: 'hn_03',
       type: 'NOTICE',
+      target_audience: 'ALL',
       title: 'Annual Sports Meet 2026-27 Announcement',
       description: 'The Annual Sports Day will be held on 15th December 2026. Events include 100m, 400m relay, Long jump, Kho-Kho, and Badminton. Interested students should submit names to their sports teachers by 5th Dec.',
       created_by: 'usr_admin',
@@ -611,10 +618,20 @@ export const initialSeed: DatabaseState = {
     {
       id: 'hn_04',
       type: 'NOTICE',
+      target_audience: 'PARENTS',
       title: 'Winter Uniform Mandatory Notice',
       description: 'With effect from 1st December 2026, all students must attend school in full winter uniform (Navy blue blazer, sweater, and tie).',
       created_by: 'usr_admin',
       created_at: '2026-11-27 11:30'
+    },
+    {
+      id: 'hn_05',
+      type: 'NOTICE',
+      target_audience: 'STAFF',
+      title: 'Half-Yearly Answer Script Evaluation & PTM Schedule',
+      description: 'All class teachers and subject faculty are requested to finalize Half-Yearly marks entry by 18th December. Parent-Teacher Meeting (PTM) will be held on Saturday, 20th December from 9:00 AM to 1:30 PM.',
+      created_by: 'usr_admin',
+      created_at: '2026-12-01 09:30'
     }
   ],
   instagramPosts: [
@@ -724,6 +741,30 @@ export const initialSeed: DatabaseState = {
       remark: 'Priya is highly dedicated and regular with class homework. Excellent test score in Algebra unit test.',
       created_at: '2026-11-25 09:40 AM'
     }
+  ],
+  teacherLeaves: [
+    {
+      id: 'tlv_001',
+      teacher_id: 'usr_t2',
+      date: new Date().toISOString().split('T')[0],
+      leave_type: 'CASUAL',
+      reason: 'Family medical appointment',
+      status: 'APPROVED',
+      created_at: '2026-12-07 18:10'
+    }
+  ],
+  substitutionLogs: [
+    {
+      id: 'sub_001',
+      date: new Date().toISOString().split('T')[0],
+      absent_teacher_id: 'usr_t2',
+      substitute_teacher_id: 'usr_t1',
+      class_id: 'cls_10a',
+      period_no: 3,
+      subject: 'Science (Arrangement)',
+      notes: 'Revise Physics Ch.10 Light numericals',
+      created_at: '2026-12-08 08:05'
+    }
   ]
 };
 
@@ -749,6 +790,12 @@ class DBService {
         }
         if (!parsed.feePayments || parsed.feePayments.length < 4) {
           parsed.feePayments = initialSeed.feePayments;
+        }
+        if (!parsed.teacherLeaves) {
+          parsed.teacherLeaves = initialSeed.teacherLeaves;
+        }
+        if (!parsed.substitutionLogs) {
+          parsed.substitutionLogs = initialSeed.substitutionLogs;
         }
         return { ...initialSeed, ...parsed };
       }
@@ -982,6 +1029,46 @@ class DBService {
     this.data.homeworkNotices.unshift(item);
     this.save();
     return item;
+  }
+
+  // --- Student Fee Concession ---
+  public updateStudentConcession(studentId: string, amount: number, reason: string): void {
+    const profile = this.data.studentsProfile[studentId];
+    if (profile) {
+      profile.concession_amount = Math.max(0, amount);
+      profile.concession_reason = reason.trim();
+      this.save();
+    }
+  }
+
+  // --- Teacher Leave & Substitution ---
+  public applyTeacherLeave(leave: TeacherLeave): TeacherLeave {
+    if (!this.data.teacherLeaves) this.data.teacherLeaves = [];
+    this.data.teacherLeaves.unshift(leave);
+    this.save();
+    return leave;
+  }
+
+  public updateLeaveStatus(leaveId: string, status: 'APPROVED' | 'REJECTED'): void {
+    if (!this.data.teacherLeaves) return;
+    const lv = this.data.teacherLeaves.find(l => l.id === leaveId);
+    if (lv) {
+      lv.status = status;
+      this.save();
+    }
+  }
+
+  public addSubstitutionLog(sub: SubstitutionLog): SubstitutionLog {
+    if (!this.data.substitutionLogs) this.data.substitutionLogs = [];
+    this.data.substitutionLogs.unshift(sub);
+    this.save();
+    return sub;
+  }
+
+  public deleteSubstitutionLog(id: string): void {
+    if (!this.data.substitutionLogs) return;
+    this.data.substitutionLogs = this.data.substitutionLogs.filter(s => s.id !== id);
+    this.save();
   }
 
   // --- Academic Session Promotion (Rollover) ---

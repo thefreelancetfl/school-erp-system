@@ -41,6 +41,7 @@ const translations: Record<Language, Record<string, string>> = {
     'tab_idcard': 'Student ID Card',
     'tab_id_card': 'Student ID Card',
     'tab_remarks': 'Teacher Remarks',
+    'tab_notices': 'Notices & Circulars',
     'fee_status_paid': 'Fee Status: All Dues Cleared',
     'fee_status_due': 'Fee Pending',
 
@@ -124,6 +125,7 @@ const translations: Record<Language, Record<string, string>> = {
     'tab_idcard': 'पहचान पत्र (ID Card)',
     'tab_id_card': 'पहचान पत्र (ID Card)',
     'tab_remarks': 'शिक्षक रिमार्क्स',
+    'tab_notices': 'सूचना एवं सर्कुलर',
     'fee_status_paid': 'फीस स्थिति: समस्त देय चुकता',
     'fee_status_due': 'बकाया फीस',
 

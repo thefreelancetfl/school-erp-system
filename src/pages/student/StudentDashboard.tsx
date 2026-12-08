@@ -44,7 +44,7 @@ export const StudentDashboard: React.FC = () => {
   const [data, setData] = useState(db.getState());
   const refresh = () => setData({ ...db.getState() });
 
-  const [activeTab, setActiveTab] = useState<'fees' | 'attendance' | 'report_card' | 'id_card' | 'remarks'>('fees');
+  const [activeTab, setActiveTab] = useState<'fees' | 'attendance' | 'report_card' | 'id_card' | 'remarks' | 'notices'>('fees');
 
   const studentProfile = currentUser ? data.studentsProfile[currentUser.id] : null;
   const studentClass = studentProfile ? data.classes.find(c => c.id === studentProfile.class_id) : null;
@@ -109,7 +109,8 @@ export const StudentDashboard: React.FC = () => {
     }
   }
 
-  const totalPayableAmount = selectedFeeAmount + lateFeeAmount;
+  const concessionAmount = studentProfile?.concession_amount || 0;
+  const totalPayableAmount = Math.max(0, selectedFeeAmount - concessionAmount + lateFeeAmount);
 
   // Payment form state
   const [utrNumber, setUtrNumber] = useState('');
@@ -258,6 +259,7 @@ export const StudentDashboard: React.FC = () => {
               { id: 'report_card', label: t('tab_report_card'), icon: Award },
               { id: 'attendance', label: t('tab_attendance'), icon: Calendar },
               { id: 'id_card', label: t('tab_id_card'), icon: GraduationCap },
+              { id: 'notices', label: t('tab_notices'), icon: Bell },
             ].map(tab => (
               <button
                 key={tab.id}
@@ -429,17 +431,25 @@ export const StudentDashboard: React.FC = () => {
                     </div>
 
                     {/* Breakdown Summary */}
-                    <div className="pt-2 border-t border-emerald-200/60 flex justify-between text-xs">
-                      <span className="text-slate-600">
-                        {lateFeeAmount > 0 ? (
-                          <span className="text-rose-600 font-semibold">{language === 'hi' ? 'विलंब शुल्क' : 'Late Fine'} (+₹{lateFeeAmount})</span>
-                        ) : (
-                          <span className="text-emerald-700">{language === 'hi' ? 'विलंब शुल्क: ₹0 (समय पर)' : 'Late Fine: ₹0 (On Time)'}</span>
-                        )}
-                      </span>
-                      <div className="font-extrabold text-slate-900">
-                        <span>{language === 'hi' ? 'कुल देय (Payable): ' : 'Total Payable: '}</span>
-                        <span className="text-emerald-800 text-sm font-black">₹{totalPayableAmount}</span>
+                    <div className="pt-2 border-t border-emerald-200/60 space-y-1.5 text-xs">
+                      {concessionAmount > 0 && (
+                        <div className="flex justify-between text-indigo-700 font-semibold">
+                          <span>{language === 'hi' ? `स्वीकृत छूट (${studentProfile?.concession_reason || 'Concession'})` : `Approved Concession (${studentProfile?.concession_reason || 'Discount'})`}</span>
+                          <span>-₹{concessionAmount}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between">
+                        <span className="text-slate-600">
+                          {lateFeeAmount > 0 ? (
+                            <span className="text-rose-600 font-semibold">{language === 'hi' ? 'विलंब शुल्क' : 'Late Fine'} (+₹{lateFeeAmount})</span>
+                          ) : (
+                            <span className="text-emerald-700">{language === 'hi' ? 'विलंब शुल्क: ₹0 (समय पर)' : 'Late Fine: ₹0 (On Time)'}</span>
+                          )}
+                        </span>
+                        <div className="font-extrabold text-slate-900">
+                          <span>{language === 'hi' ? 'कुल देय (Payable): ' : 'Total Payable: '}</span>
+                          <span className="text-emerald-800 text-sm font-black">₹{totalPayableAmount}</span>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -940,6 +950,39 @@ export const StudentDashboard: React.FC = () => {
             </div>
           </div>
         )}
+
+        {/* TAB 6: SCHOOL NOTICE & CIRCULAR BOARD */}
+        {activeTab === 'notices' && (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+            <div className="border-b border-slate-100 pb-3">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Bell className="w-5 h-5 text-emerald-700" />
+                <span>{language === 'hi' ? 'स्कूल सूचना एवं सर्कुलर बोर्ड' : 'School Notice & Circular Board'}</span>
+              </h3>
+              <p className="text-xs text-slate-500">
+                {language === 'hi' ? 'प्रधानाचार्य एवं स्कूल प्रशासन द्वारा जारी सभी आवश्यक सूचनाएं व सर्कुलर।' : 'Official announcements and circulars issued by the School Principal & Administration.'}
+              </p>
+            </div>
+            <div className="space-y-3">
+              {data.homeworkNotices
+                .filter(n => n.type === 'NOTICE' && (!n.target_audience || n.target_audience === 'ALL' || n.target_audience === 'PARENTS'))
+                .map(notice => (
+                  <div key={notice.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2 text-xs">
+                    <div className="flex justify-between items-start gap-2">
+                      <h4 className="font-bold text-slate-900 text-sm">{notice.title}</h4>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                          {notice.target_audience || 'ALL'}
+                        </span>
+                        <span className="text-[10px] text-slate-400">{notice.created_at}</span>
+                      </div>
+                    </div>
+                    <p className="text-slate-600 leading-relaxed">{notice.description}</p>
+                  </div>
+                ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Printable Receipt Modal */}
@@ -1027,6 +1070,7 @@ export const StudentDashboard: React.FC = () => {
           { id: 'report_card', label: 'Report', icon: Award },
           { id: 'attendance', label: 'Attendance', icon: Calendar },
           { id: 'id_card', label: 'ID Card', icon: GraduationCap },
+          { id: 'notices', label: 'Notices', icon: Bell },
         ].map(tab => {
           const isActive = activeTab === tab.id;
           return (
