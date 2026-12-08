@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Saraswati Vidya Mandir — Smart School ERP Presentation Deck</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+Devanagari:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b1120;
+      --slide-bg: #ffffff;
+      --ink: #0f172a;
+      --muted: #475569;
+      --accent: #059669;
+      --accent-2: #2563eb;
+      --accent-3: #7c3aed;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', 'Noto Sans Devanagari', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px 16px 76px;
+    }
+
+    /* Slide Stage (16:9 Executive Aspect) */
+    .deck-viewport {
+      width: 100%;
+      max-width: 1200px;
+      aspect-ratio: 16 / 9;
+      position: relative;
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255,255,255,0.12);
+      background: var(--slide-bg);
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      padding: 36px 44px;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      background: linear-gradient(145deg, #ffffff 0%, #f8fafc 60%, #eef2ff 100%);
+      overflow: hidden;
+    }
+    .slide.active { display: flex; animation: fadeIn 0.28s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+    .slide-cover {
+      background: radial-gradient(circle at 15% 20%, rgba(16,185,129,0.22), transparent 42%),
+                  radial-gradient(circle at 85% 25%, rgba(59,130,246,0.25), transparent 45%),
+                  linear-gradient(135deg, #061326 0%, #0f172a 55%, #064e3b 100%);
+      color: #ffffff;
+    }
+
+    /* Header & Footer inside Slide */
+    .slide-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      border-bottom: 1.5px solid var(--border);
+      padding-bottom: 12px;
+    }
+    .role-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .pill-green { background: #d1fae5; color: #065f46; }
+    .pill-blue { background: #dbeafe; color: #1e40af; }
+    .pill-purple { background: #ede9fe; color: #5b21b6; }
+    .pill-amber { background: #fef3c7; color: #92400e; }
+    .pill-dark { background: rgba(255,255,255,0.14); color: #6ee7b7; border: 1px solid rgba(110,231,183,0.35); }
+
+    .slide-title {
+      font-size: 26px;
+      font-weight: 900;
+      line-height: 1.18;
+      letter-spacing: -0.02em;
+      margin-top: 6px;
+    }
+    .slide-sub {
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 500;
+      margin-top: 3px;
+    }
+    .slide-num {
+      font-size: 12px;
+      font-weight: 800;
+      color: #64748b;
+      background: #f1f5f9;
+      padding: 5px 11px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    /* Body Layouts */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.05fr 1.35fr;
+      gap: 24px;
+      align-items: center;
+      flex: 1;
+      padding: 16px 0;
+      min-height: 0;
+    }
+    .grid-even {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      align-items: stretch;
+      flex: 1;
+      padding: 16px 0;
+      min-height: 0;
+    }
+    .feature-list {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .feat-card {
+      background: rgba(255,255,255,0.9);
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 11px 14px;
+      box-shadow: 0 4px 12px rgba(15,23,42,0.04);
+    }
+    .feat-card h4 {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #0f172a;
+      margin-bottom: 3px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .feat-card p {
+      font-size: 12px;
+      color: #475569;
+      line-height: 1.45;
+    }
+
+    /* Real Screenshot Frame */
+    .shot-frame {
+      background: #0f172a;
+      border-radius: 16px;
+      padding: 8px;
+      box-shadow: 0 20px 45px rgba(15,23,42,0.18);
+      border: 1px solid rgba(15,23,42,0.12);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 100%;
+      overflow: hidden;
+    }
+    .shot-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 8px;
+    }
+    .dots { display: flex; gap: 5px; }
+    .dots span { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .shot-caption { font-size: 10px; color: #94a3b8; font-weight: 600; }
+    .shot-frame img {
+      width: 100%;
+      height: auto;
+      max-height: 365px;
+      object-fit: contain;
+      object-position: top center;
+      border-radius: 10px;
+      background: #fff;
+    }
+    .dual-shots {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      align-items: center;
+    }
+    .dual-shots .shot-frame img {
+      max-height: 295px;
+    }
+
+    .slide-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: #64748b;
+      border-top: 1px solid #e2e8f0;
+      padding-top: 9px;
+      font-weight: 600;
+    }
+
+    /* Cover Specific */
+    .cover-center {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 18px;
+      max-width: 820px;
+    }
+    .cover-h1 {
+      font-size: 44px;
+      font-weight: 900;
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+    }
+    .cover-h1 span {
+      background: linear-gradient(90deg, #34d399, #60a5fa, #a78bfa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .cover-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 6px;
+    }
+    .cover-badge {
+      background: rgba(255,255,255,0.09);
+      border: 1px solid rgba(255,255,255,0.16);
+      padding: 8px 14px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+
+    /* Controls Dock */
+    .controls {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255,255,255,0.15);
+      padding: 8px 14px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 12px 35px rgba(0,0,0,0.45);
+      z-index: 100;
+      color: #fff;
+    }
+    .controls button {
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      border: none;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .controls button:hover { background: rgba(255,255,255,0.24); }
+    .controls .btn-print { background: #059669; }
+    .controls .btn-print:hover { background: #047857; }
+    .counter { font-size: 12px; font-weight: 700; color: #cbd5e1; padding: 0 6px; }
+
+    /* Print to PDF (All slides in crisp 16:9 pages) */
+    @media print {
+      @page { size: landscape; margin: 0; }
+      body { background: #fff; padding: 0; display: block; }
+      .controls { display: none !important; }
+      .deck-viewport {
+        max-width: none;
+        width: 100%;
+        height: auto;
+        aspect-ratio: auto;
+        box-shadow: none;
+        border-radius: 0;
+        overflow: visible;
+      }
+      .slide {
+        position: relative !important;
+        display: flex !important;
+        width: 100vw;
+        height: 100vh;
+        page-break-after: always;
+        break-after: page;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="deck-viewport" id="deck">
+
+    <!-- SLIDE 1: COVER -->
+    <section class="slide slide-cover active">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="role-pill pill-dark">🏫 Smart School ERP & Public Website</span>
+        <span style="font-size:12px; color:#94a3b8; font-weight:700;">LIVE DEMO: school-erp-system.pages.dev</span>
+      </div>
+
+      <div class="cover-center">
+        <h1 class="cover-h1">
+          आपके स्कूल के लिए <span>ऑल-इन-वन<br/>डिजिटल ERP और वेबसाइट</span>
+        </h1>
+        <p style="font-size:16px; color:#cbd5e1; line-height:1.6;">
+          पेरेंट्स, टीचर्स, अकाउंटेंट और प्रिंसिपल — चारों के लिए एक ही आसान, तेज़ और सुरक्षित प्लेटफ़ॉर्म।
+          <br/>बिना किसी पेमेंट गेटवे कमीशन के, हिंदी व इंग्लिश दोनों भाषाओं में।
+        </p>
+        <div class="cover-badges">
+          <div class="cover-badge">💳 0% पेमेंट गेटवे शुल्क (Direct UPI QR)</div>
+          <div class="cover-badge">📍 GPS + सेल्फी टीचर अटेंडेंस</div>
+          <div class="cover-badge">💬 फ्री WhatsApp अलर्ट व रसीद</div>
+          <div class="cover-badge">🌐 हिंदी + English स्विचर</div>
+          <div class="cover-badge">🪪 CR80 डिजिटल ID कार्ड व A4 रिपोर्ट कार्ड</div>
+        </div>
+      </div>
+
+      <div class="slide-footer" style="border-color: rgba(255,255,255,0.14); color:#94a3b8;">
+        <span>Saraswati Vidya Mandir Sr. Sec. School — Live Production System</span>
+        <span>Slide 1 / 10 • Arrow Keys (← →) से बदलें</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: WHY THIS ERP (PROBLEMS & HOW EASY IT IS) -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <span class="role-pill pill-amber">💡 मुख्य लाभ एवं कार्यप्रणाली (Why & How It Works)</span>
+          <h2 class="slide-title">स्कूल प्रबंधन अब कागज़ी झंझट से मुक्त — कितना आसान, कितना फायदेमंद?</h2>
+          <p class="slide-sub">हर समस्या का 1-क्लिक समाधान, बिना किसी भारी ट्रेनिंग या अतिरिक्त खर्च के</p>
+        </div>
+        <span class="slide-num">02 / 10</span>
+      </div>
+
+      <div class="grid-even">
+        <div class="feature-list">
+          <div class="feat-card">
+            <h4>1️⃣ 0% पेमेंट गेटवे शुल्क + एंटी-फ्रॉड सुरक्षा</h4>
+            <p>बाहरी गेटवे हर फीस पर 2% काटते हैं। हमारे ERP में पैसा सीधे स्कूल के UPI/बैंक में आता है। पेरेंट्स 12-अंकों का UTR + स्क्रीनशॉट अपलोड करते हैं, अकाउंटेंट 1 क्लिक में वेरिफाई करके पक्की रसीद जारी करता है।</p>
+          </div>
+          <div class="feat-card">
+            <h4>2️⃣ SMS पैक का खर्चा शून्य — मुफ्त WhatsApp डेस्क</h4>
+            <p>बच्चा स्कूल नहीं आया? फीस बकाया है? या नया एडमिशन फॉर्म आया? टीचर व अकाउंटेंट 1 क्लिक में सीधे अभिभावक के WhatsApp पर आधिकारिक संदेश भेजते हैं।</p>
+          </div>
+          <div class="feat-card">
+            <h4>3️⃣ मोबाइल पर ऐप जैसा अनुभव + हिंदी/English स्विचर</h4>
+            <p>मोबाइल स्क्रीन में सभी मेन्यू नीचे (Bottom Dock) आते हैं ताकि कोई भी टीचर या पेरेंट बिना किसी ट्रेनिंग के हिंदी या इंग्लिश में आसानी से चला सके।</p>
+          </div>
+        </div>
+
+        <div class="feature-list">
+          <div class="feat-card" style="background: linear-gradient(135deg, #ecfdf5, #ffffff); border-color:#a7f3d0;">
+            <h4>⚡ कैसे काम करता है? (सिर्फ 3 आसान कदम)</h4>
+            <p><strong>Step 1 (Setup):</strong> एडमिन स्कूल का नाम, लोगो, UPI QR, GPS लोकेशन और फीस हेड सेट करता है।<br/>
+            <strong>Step 2 (Daily Use):</strong> टीचर मोबाइल से GPS सेल्फी पंच-इन करते हैं, क्लास अटेंडेंस व मार्क्स डालते हैं।<br/>
+            <strong>Step 3 (Accounts & Control):</strong> पेरेंट्स ऑनलाइन फीस देते हैं, अकाउंटेंट वेरिफाई करता है और प्रिंसिपल पूरा डैशबोर्ड लाइव देखते हैं।</p>
+          </div>
+          <div class="feat-card" style="background: linear-gradient(135deg, #eff6ff, #ffffff); border-color:#bfdbfe;">
+            <h4>🎯 स्कूल को होने वाले ठोस फायदे (ROI)</h4>
+            <p>• <strong>समय की बचत:</strong> A4 रिपोर्ट कार्ड, सैलरी स्लिप और PVC ID कार्ड 1 क्लिक में तैयार।<br/>
+            • <strong>पूर्ण पारदर्शिता:</strong> नकद (Cash), POS कार्ड और UPI हर पैसे का पक्का डिजिटल रिकॉर्ड।<br/>
+            • <strong>बकाया वसूली में तेजी:</strong> क्लास-वाइज़ Due Tracker से बकाया फीस की तुरंत पहचान।</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Smart School ERP • Built for Indian Schools (CBSE / State Board)</span>
+        <span>Slide 2 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: PUBLIC WEBSITE -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <span class="role-pill pill-blue">🌐 स्कूल पब्लिक वेबसाइट (Public Website)</span>
+          <h2 class="slide-title">विश्वस्तरीय पब्लिक पोर्टल, लाइव गैलरी और ऑनलाइन एडमिशन</h2>
+          <p class="slide-sub">नए अभिभावकों पर स्कूल की पहली छाप — हिंदी और इंग्लिश दोनों भाषाओं में</p>
+        </div>
+        <span class="slide-num">03 / 10</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="feature-list">
+          <div class="feat-card">
+            <h4>🌍 हिंदी + English लाइव स्विचर</h4>
+            <p>एक क्लिक पर पूरी वेबसाइट, नेविगेशन और एडमिशन पेज हिंदी या इंग्लिश में बदल जाता है।</p>
+          </div>
+          <div class="feat-card">
+            <h4>📝 नर्सरी से 12वीं तक ऑनलाइन एडमिशन</h4>
+            <p>अभिभावक Nursery से Class 12 (Science/Commerce/Arts) तक के लिए पूछताछ फॉर्म भरते हैं, जो सीधे स्कूल के WhatsApp पर आता है।</p>
+          </div>
+          <div class="feat-card">
+            <h4>📸 लाइव Instagram व कैंपस गैलरी</h4>
+            <p>स्कूल के कार्यक्रमों, स्पोर्ट्स और अवॉर्ड्स की फोटो/रील्स वीडियो लाइटबॉक्स के साथ दिखती हैं।</p>
+          </div>
+          <div class="feat-card">
+            <h4>📍 Google Maps व संपर्क डेस्क</h4>
+            <p>कैंपस का पता, विज़िटिंग टाइम और Google Maps डायरेक्शन लिंक एक जगह।</p>
+          </div>
+        </div>
+
+        <div class="shot-frame">
+          <div class="shot-bar">
+            <div class="dots"><span style="background:#ef4444"></span><span style="background:#f59e0b"></span><span style="background:#10b981"></span></div>
+            <span class="shot-caption">LIVE SCREENSHOT: Public Home Portal</span>
+          </div>
+          <img src="./deck-shots/01_public_home.png" alt="Public Website Screenshot" />
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Public Website + Admissions + Gallery + Contact</span>
+        <span>Slide 3 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: PARENTS / STUDENTS - FEES -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <span class="role-pill pill-green">👨‍👩‍👧 पेरेंट्स व स्टूडेंट पोर्टल — भाग 1 (Fees & Ledger)</span>
+          <h2 class="slide-title">पारदर्शी फीस भुगतान, कंसेशन (छूट) और डिजिटल रसीदें</h2>
+          <p class="slide-sub">अभिभावक घर बैठे बकाया देखें, QR से भुगतान करें और पुरानी हर रसीद डाउनलोड करें</p>
+        </div>
+        <span class="slide-num">04 / 10</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="feature-list">
+          <div class="feat-card">
+            <h4>📅 महीनेवार चुनाव व अवकाश समायोजन</h4>
+            <p>ड्रॉपडाउन में हर महीने (जैसे Dec 2026 - ₹2450) व अप्रैल-मई-जून की किस्तें स्पष्ट दिखती हैं। ड्यू डेट (10 तारीख) और लेट फाइन की पूर्व सूचना।</p>
+          </div>
+          <div class="feat-card">
+            <h4>🎁 स्वीकृत छूट (Concession) का सीधा हिसाब</h4>
+            <p>यदि छात्र को Sibling Discount या स्कॉलरशिप मिली है (जैसे -₹300), तो वह बिल में अपने-आप घटकर दिखती है।</p>
+          </div>
+          <div class="feat-card">
+            <h4>🛡️ UTR + स्क्रीनशॉट अपलोड सुरक्षा</h4>
+            <p>QR स्कैन या UPI ऐप से भुगतान के बाद 12-अंकों का UTR और स्क्रीनशॉट अपलोड करने पर अकाउंटेंट वेरिफाई करता है।</p>
+          </div>
+          <div class="feat-card">
+            <h4>🧾 काउंटर नकद व ऑनलाइन पूरा इतिहास</h4>
+            <p>स्कूल काउंटर पर जमा की गई नकद या POS रसीद भी छात्र के खाते में तारीख सहित दिखती है।</p>
+          </div>
+        </div>
+
+        <div class="shot-frame">
+          <div class="shot-bar">
+            <div class="dots"><span style="background:#ef4444"></span><span style="background:#f59e0b"></span><span style="background:#10b981"></span></div>
+            <span class="shot-caption">LIVE SCREENSHOT: Student Fee Portal with Concession & QR</span>
+          </div>
+          <img src="./deck-shots/02_student_fees.png" alt="Student Fee Portal Screenshot" />
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Student Portal • Zero Gateway Commission • Complete Fee Transparency</span>
+        <span>Slide 4 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: PARENTS / STUDENTS - REPORT CARD & ID CARD -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <span class="role-pill pill-green">👨‍👩‍👧 पेरेंट्स व स्टूडेंट पोर्टल — भाग 2 (Academics & ID)</span>
+          <h2 class="slide-title">A4 प्रिंटेबल CBSE रिपोर्ट कार्ड, डिजिटल ID कार्ड और सूचना पट्ट</h2>
+          <p class="slide-sub">रिमार्क्स, उपस्थिति, परीक्षा परिणाम और स्कूल सर्कुलर — सब कुछ एक जगह</p>
+        </div>
+        <span class="slide-num">05 / 10</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="feature-list">
+          <div class="feat-card">
+            <h4>📜 प्रिंटेबल A4 CBSE रिपोर्ट कार्ड</h4>
+            <p>विषयवार अंक, ग्रेड (A1-E), ग्रेड पॉइंट, प्रतिशत और प्रिंसिपल हस्ताक्षर के साथ आधिकारिक मार्कशीट — `Ctrl+P` से तुरंत प्रिंट या PDF।</p>
+          </div>
+          <div class="feat-card">
+            <h4>🪪 CR80 PVC डिजिटल ID कार्ड</h4>
+            <p>एंटी-काउंटरफीट गिलोशे सुरक्षा पैटर्न, होलोग्राम बैज, QR कोड व प्रिंसिपल सिग्नेचर के साथ खड़ा (Portrait) और पड़ा (Landscape) दोनों रूपों में।</p>
+          </div>
+          <div class="feat-card">
+            <h4>💬 टीचर रिमार्क्स व नोटिस बोर्ड</h4>
+            <p>टीचर द्वारा दिए गए शैक्षणिक/अनुशासन रिमार्क्स और स्कूल के सभी आधिकारिक नोटिस व सर्कुलर सीधे लॉगिन में।</p>
+          </div>
+        </div>
+
+        <div class="dual-shots">
+          <div class="shot-frame">
+            <div class="shot-bar">
+              <div class="dots"><span style="background:#ef4444"></span><span style="background:#f59e0b"></span><span style="background:#10b981"></span></div>
+              <span class="shot-caption">A4 Report Card</span>
+            </div>
+            <img src="./deck-shots/03_student_report_card.png" alt="A4 Report Card Screenshot" />
+          </div>
+          <div class="shot-frame">
+            <div class="shot-bar">
+              <div class="dots"><span style="background:#ef4444"></span><span style="background:#f59e0b"></span><span style="background:#10b981"></span></div>
+              <span class="shot-caption">CR80 PVC ID Card</span>
+            </div>
+            <img src="./deck-shots/04_student_idcard.png" alt="Student ID Card Screenshot" />
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Student Portal • Report Card + PVC ID Card + Teacher Remarks + Notices</span>
+        <span>Slide 5 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: TEACHERS - GPS ATTENDANCE, LEAVE & SUBSTITUTION -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <span class="role-pill pill-blue">👩‍🏫 टीचर पोर्टल — भाग 1 (Staff Attendance & Substitution)</span>
+          <h2 class="slide-title">Anti-Proxy GPS सेल्फी पंच, छुट्टी आवेदन और वैकल्पिक पीरियड ड्यूटी</h2>
+          <p class="slide-sub">प्रॉक्सी उपस्थिति पर 100% रोक और छुट्टी/वैकल्पिक व्यवस्था का पारदर्शी रिकॉर्ड</p>
+        </div>
+        <span class="slide-num">06 / 10</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="feature-list">
+          <div class="feat-card">
+            <h4>📍 GPS जियोफेंसिंग + लाइव सेल्फी</h4>
+            <p>टीचर तभी Punch-In / Punch-Out कर सकते हैं जब वे स्कूल परिसर (जैसे 100m दायरे) के अंदर हों — टाइमस्टैम्प वाटरमार्क फोटो के साथ।</p>
+          </div>
+          <div class="feat-card">
+            <h4>💰 लाइव सैलरी व पेड/अनपेड लीव हिसाब</h4>
+            <p>महीने के कमाए गए वेतन, Paid Leave और LOP कटौती की लाइव गणना व Salary Slip PDF प्रिंट।</p>
+          </div>
+          <div class="feat-card">
+            <h4>📝 छुट्टी आवेदन (Leave) व Substitution ड्यूटी</h4>
+            <p>टीचर ऐप से ही Casual/Medical छुट्टी का आवेदन कर सकते हैं, और किसी सहकर्मी की छुट्टी पर उन्हें मिला वैकल्पिक पीरियड (Substitution) तुरंत दिखता है।</p>
+          </div>
+        </div>
+
+        <div class="shot-frame">
+          <div class="shot-bar">
+            <div class="dots"><span style="background:#ef4444"></span><span style="background:#f59e0b"></span><span style="background:#10b981"></span></div>
+            <span class="shot-caption">LIVE SCREENSHOT: Teacher GPS Attendance, Payroll & Leave/Sub</span>
+          </div>
+          <img src="./deck-shots/05_teacher_gps_leave.png" alt="Teacher GPS and Leave Screenshot" />
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Teacher Portal • GPS Geofence + Auto Salary + Leave & Substitution</span>
+        <span>Slide 6 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 7: TEACHERS - STUDENT ATTENDANCE WHATSAPP & EXAM MARKS -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <span class="role-pill pill-blue">👩‍🏫 टीचर पोर्टल — भाग 2 (Class Attendance & Exam Marks)</span>
+          <h2 class="slide-title">1-टैप छात्र अटेंडेंस + WhatsApp अलर्ट और ऑटो-ग्रेड मार्क्स एंट्री</h2>
+          <p class="slide-sub">अनुपस्थित छात्रों के अभिभावकों को तुरंत सूचना और परीक्षा अंकों से स्वतः रिपोर्ट कार्ड निर्माण</p>
+        </div>
+        <span class="slide-num">07 / 10</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="feature-list">
+          <div class="feat-card">
+            <h4>📲 1-क्लिक Absent WhatsApp अलर्ट</h4>
+            <p>रोल कॉल के समय किसी छात्र को `ABSENT` करते ही बगल में WhatsApp बटन आता है — एक टैप में अभिभावक को सूचना।</p>
+          </div>
+          <div class="feat-card">
+            <h4>🏆 विषयवार अंक डालते ही ऑटो ग्रेड</h4>
+            <p>टीचर सिर्फ प्राप्त अंक डालते हैं; CBSE 9-Point ग्रेड, प्रतिशत और रिपोर्ट कार्ड रिमार्क्स अपने-आप तैयार हो जाते हैं।</p>
+          </div>
+          <div class="feat-card">
+            <h4>💬 रिमार्क्स व स्टाफ नोटिस बोर्ड</h4>
+            <p>क्लास के छात्रों के लिए व्यवहार/पढ़ाई के रिमार्क्स अपलोड करें और स्टाफ सर्कुलर देखें।</p>
+          </div>
+        </div>
+
+        <div class="dual-shots">
+          <div class="shot-frame">
+            <div class="shot-bar">
+              <div class="dots"><span style="background:#ef4444"></span><span style="background:#f59e0b"></span><span style="background:#10b981"></span></div>
+              <span class="shot-caption">Absentee WhatsApp Alert</span>
+            </div>
+            <img src="./deck-shots/06_teacher_att_whatsapp.png" alt="Teacher Class Attendance Screenshot" />
+          </div>
+          <div class="shot-frame">
+            <div class="shot-bar">
+              <div class="dots"><span style="background:#ef4444"></span><span style="background:#f59e0b"></span><span style="background:#10b981"></span></div>
+              <span class="shot-caption">Exam Marks & Auto-Grade</span>
+            </div>
+            <img src="./deck-shots/07_teacher_marks.png" alt="Teacher Exam Marks Screenshot" />
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Teacher Portal • Daily Attendance + Exam Marks + Teacher Remarks</span>
+        <span>Slide 7 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 8: ACCOUNTANT PORTAL -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <span class="role-pill pill-green">💼 अकाउंटेंट डेस्क (Accountant & Fee Management)</span>
+          <h2 class="slide-title">क्लास/सेक्शन-वाइज़ बकाया (Due) ट्रैकर, कंसेशन और काउंटर रसीद</h2>
+          <p class="slide-sub">हर रुपये का सटीक हिसाब — UPI वेरिफिकेशन, काउंटर नकद संग्रह और बकाया वसूली</p>
+        </div>
+        <span class="slide-num">08 / 10</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="feature-list">
+          <div class="feat-card">
+            <h4>📊 क्लास व सेक्शन-वाइज़ Due ट्रैकर</h4>
+            <p>किसी भी कक्षा-सेक्शन को चुनते ही हर छात्र की कुल फीस, स्वीकृत छूट (`Concession Edit`), जमा, लेट फाइन और `Net Due` दिखता है।</p>
+          </div>
+          <div class="feat-card">
+            <h4>✅ UPI वेरिफिकेशन व फ्रॉड रोकथाम</h4>
+            <p>अभिभावकों द्वारा भेजे गए UTR नंबर व स्क्रीनशॉट को बैंक स्टेटमेंट से मिलाकर 1 क्लिक में `Approve` या `Reject` करें।</p>
+          </div>
+          <div class="feat-card">
+            <h4>🧾 काउंटर Cash / POS रसीद व कस्टम फीस मद</h4>
+            <p>काउंटर पर नकद या कार्ड स्वाइप से फीस लेकर तुरंत रसीद बनाएं, तथा Monthly / Quarterly / Annual / Exam फीस मद सेट करें।</p>
+          </div>
+          <div class="feat-card">
+            <h4>🔔 1-क्लिक बकाया WhatsApp रिमाइंडर</h4>
+            <p>बकाया छात्रों के अभिभावकों को स्कूल के UPI ID और बकाया राशि सहित WhatsApp रिमाइंडर भेजें।</p>
+          </div>
+        </div>
+
+        <div class="shot-frame">
+          <div class="shot-bar">
+            <div class="dots"><span style="background:#ef4444"></span><span style="background:#f59e0b"></span><span style="background:#10b981"></span></div>
+            <span class="shot-caption">LIVE SCREENSHOT: Accountant Class/Section Due & Concession Tracker</span>
+          </div>
+          <img src="./deck-shots/08_accountant_due_tracker.png" alt="Accountant Due Tracker Screenshot" />
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Accountant Desk • Role-Restricted Access (Fees, Students Directory, Payroll)</span>
+        <span>Slide 8 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 9: ADMIN - MASTER CONTROL, ABSENTEE & SUBSTITUTION -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <span class="role-pill pill-purple">👑 एडमिन / प्रिंसिपल कंट्रोल — भाग 1 (Operations & Substitution)</span>
+          <h2 class="slide-title">संपूर्ण स्कूल डैशबोर्ड, अनुपस्थित छात्रों की लिस्ट व पीरियड सब्स्टिट्यूशन लॉग</h2>
+          <p class="slide-sub">एक ही स्क्रीन पर पूरे स्कूल की नब्ज़ — कलेक्शन, स्टाफ लीव और वैकल्पिक क्लास व्यवस्था</p>
+        </div>
+        <span class="slide-num">09 / 10</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="feature-list">
+          <div class="feat-card">
+            <h4>📈 मास्टर ओवरव्यू व सेशन कंट्रोल</h4>
+            <p>कुल छात्र, शिक्षक, लाइव फीस कलेक्शन, पेंडिंग वेरिफिकेशन और नए अकादमिक सत्र (Session Rollover/Promotion) का पूरा नियंत्रण।</p>
+          </div>
+          <div class="feat-card">
+            <h4>📋 समेकित अनुपस्थित छात्र रिपोर्ट (Absentee List)</h4>
+            <p>पूरे स्कूल में आज कौन-कौन छात्र अनुपस्थित हैं, उनकी क्लास-वाइज़ लिस्ट और अभिभावक को सीधे WhatsApp अलर्ट।</p>
+          </div>
+          <div class="feat-card">
+            <h4>🔄 टीचर लीव अप्रूवल व Substitution लॉग</h4>
+            <p>शिक्षकों के अवकाश को Approve/Reject करें और खाली पीरियड्स (1–8) में दूसरे उपलब्ध शिक्षक को असाइन करें।</p>
+          </div>
+        </div>
+
+        <div class="dual-shots">
+          <div class="shot-frame">
+            <div class="shot-bar">
+              <div class="dots"><span style="background:#ef4444"></span><span style="background:#f59e0b"></span><span style="background:#10b981"></span></div>
+              <span class="shot-caption">Admin Master Overview</span>
+            </div>
+            <img src="./deck-shots/09_admin_overview.png" alt="Admin Overview Screenshot" />
+          </div>
+          <div class="shot-frame">
+            <div class="shot-bar">
+              <div class="dots"><span style="background:#ef4444"></span><span style="background:#f59e0b"></span><span style="background:#10b981"></span></div>
+              <span class="shot-caption">Absentee, Leave & Substitution</span>
+            </div>
+            <img src="./deck-shots/10_admin_attendance_sub.png" alt="Admin Attendance and Substitution Screenshot" />
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Super Admin Portal • Master Analytics + Daily Absentee + Substitution Log</span>
+        <span>Slide 9 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 10: ADMIN - NOTICES, ID CARDS & CLOSING -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <span class="role-pill pill-purple">👑 एडमिन / प्रिंसिपल कंट्रोल — भाग 2 (Circulars & Launch)</span>
+          <h2 class="slide-title">टारगेटेड नोटिस/सर्कुलर बोर्ड, बैच ID कार्ड और स्कूल के लिए तत्काल शुरुआत</h2>
+          <p class="slide-sub">सही सूचना सही लोगों तक (Parents / Staff / All) और 24 घंटे में स्कूल-ब्रांडेड लाइव सेटअप</p>
+        </div>
+        <span class="slide-num">10 / 10</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="feature-list">
+          <div class="feat-card">
+            <h4>📢 टारगेटेड नोटिस व सर्कुलर बोर्ड</h4>
+            <p>एडमिन चुन सकते हैं कि सूचना किसे दिखे — केवल पेरेंट्स, केवल स्टाफ या सभी को। प्रकाशित होते ही संबंधित डैशबोर्ड पर दिखती है।</p>
+          </div>
+          <div class="feat-card">
+            <h4>🪪 बैच ID कार्ड व ओरिएंटेशन नियंत्रण</h4>
+            <p>एडमिन तय करते हैं कि ID कार्ड खड़ा (Portrait) रहेगा या पड़ा (Landscape), और एक क्लिक में पूरी कक्षा के कार्ड प्रिंट होते हैं।</p>
+          </div>
+          <div class="feat-card" style="background: linear-gradient(135deg, #ecfdf5, #eff6ff); border-color:#6ee7b7;">
+            <h4>🚀 लाइव डेमो आज़माएं (1-Tap Demo Access)</h4>
+            <p>वेबसाइट: <strong>https://school-erp-system.pages.dev/</strong><br/>
+            आप Admin, Accountant, Teacher और Student चारों रूप में लॉगिन करके हर फीचर लाइव देख सकते हैं!</p>
+          </div>
+        </div>
+
+        <div class="shot-frame">
+          <div class="shot-bar">
+            <div class="dots"><span style="background:#ef4444"></span><span style="background:#f59e0b"></span><span style="background:#10b981"></span></div>
+            <span class="shot-caption">LIVE SCREENSHOT: Admin Notice & Circular Publisher</span>
+          </div>
+          <img src="./deck-shots/11_admin_notices.png" alt="Admin Notices Screenshot" />
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>धन्यवाद! • Ready for School Onboarding & Custom Branding</span>
+        <span>Slide 10 / 10</span>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- Presentation Controls -->
+  <div class="controls">
+    <button onclick="prevSlide()">← पिछला (Prev)</button>
+    <span class="counter" id="slideCounter">1 / 10</span>
+    <button onclick="nextSlide()">अगला (Next) →</button>
+    <button onclick="toggleFullscreen()">⛶ Fullscreen</button>
+    <button class="btn-print" onclick="window.print()">🖨️ PDF सेव / प्रिंट</button>
+  </div>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    const counter = document.getElementById('slideCounter');
+    let current = 0;
+
+    function showSlide(idx) {
+      current = Math.max(0, Math.min(slides.length - 1, idx));
+      slides.forEach((s, i) => s.classList.toggle('active', i === current));
+      counter.textContent = `${current + 1} / ${slides.length}`;
+    }
+
+    function nextSlide() { showSlide(current + 1); }
+    function prevSlide() { showSlide(current - 1); }
+
+    function toggleFullscreen() {
+      const el = document.getElementById('deck');
+      if (!document.fullscreenElement) {
+        el.requestFullscreen?.();
+      } else {
+        document.exitFullscreen?.();
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ') nextSlide();
+      if (e.key === 'ArrowLeft') prevSlide();
+    });
+  </script>
+</body>
+</html>
