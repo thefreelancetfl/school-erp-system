@@ -93,9 +93,9 @@ export const onRequestPost = async (context: { request: Request; env: Env }): Pr
       type: 'IN' | 'OUT';
       lat: number;
       lng: number;
+      accuracy?: number;
       distance_m: number;
       selfie_base64: string;
-      shift_start_time?: string;
     };
 
     if (authUser.id !== body.teacher_id && authUser.role !== 'ADMIN') {
@@ -112,38 +112,50 @@ export const onRequestPost = async (context: { request: Request; env: Env }): Pr
       });
     }
 
-    // Server-side GPS Geofence re-verification against school settings in D1
+    // Server-side GPS Geofence + Server-side shift_start_time from D1 (fail closed if missing)
     const settingsRow = await context.env.DB
       .prepare('SELECT value FROM erp_store WHERE key = ?')
       .bind('main')
       .first<{ value: string }>();
 
-    let serverDistance = Math.round(body.distance_m || 0);
-    if (settingsRow) {
-      const storeParsed = JSON.parse(settingsRow.value) as {
-        settings?: { latitude?: number; longitude?: number; geofence_radius_m?: number };
-      };
-      const sLat = storeParsed.settings?.latitude;
-      const sLng = storeParsed.settings?.longitude;
-      const sRad = storeParsed.settings?.geofence_radius_m || 100;
-      if (typeof sLat === 'number' && typeof sLng === 'number') {
-        serverDistance = haversineMeters(body.lat, body.lng, sLat, sLng);
-        if (serverDistance > sRad + 50) {
-          return new Response(
-            JSON.stringify({
-              ok: false,
-              error: `GPS Geofence Blocked (Server): आप स्कूल परिसर से ${serverDistance}m दूर हैं (अधिकतम अनुमति: ${sRad + 50}m)।`,
-            }),
-            { status: 403, headers: JSON_HEADERS }
-          );
-        }
-      }
+    if (!settingsRow) {
+      return new Response(JSON.stringify({ ok: false, error: 'School GPS settings unavailable on server' }), {
+        status: 500,
+        headers: JSON_HEADERS,
+      });
+    }
+
+    const storeParsed = JSON.parse(settingsRow.value) as {
+      settings?: { latitude?: number; longitude?: number; geofence_radius_m?: number };
+      teachersProfile?: Record<string, { shift_start_time?: string }>;
+    };
+    const sLat = storeParsed.settings?.latitude;
+    const sLng = storeParsed.settings?.longitude;
+    const sRad = storeParsed.settings?.geofence_radius_m || 100;
+    if (typeof sLat !== 'number' || typeof sLng !== 'number') {
+      return new Response(JSON.stringify({ ok: false, error: 'Invalid school GPS coordinates' }), {
+        status: 500,
+        headers: JSON_HEADERS,
+      });
+    }
+
+    const accuracyBuffer = Math.min(50, Math.max(0, Math.round(body.accuracy || 25)));
+    const serverDistance = haversineMeters(body.lat, body.lng, sLat, sLng);
+    if (serverDistance > sRad + accuracyBuffer) {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          error: `GPS Geofence Blocked (Server): आप स्कूल परिसर से ${serverDistance}m दूर हैं (अधिकतम अनुमति: ${sRad + accuracyBuffer}m)।`,
+        }),
+        { status: 403, headers: JSON_HEADERS }
+      );
     }
     body.distance_m = serverDistance;
+    const serverShiftStart = storeParsed.teachersProfile?.[body.teacher_id]?.shift_start_time || '08:30';
 
     const { istDate, istTime, currentMinutes } = getISTDateAndTime();
 
-    // 1. Double-layer D1 duplicate check
+    // 1. Double-layer D1 duplicate & Punch-OUT prerequisite checks
     const existing = await context.env.DB
       .prepare('SELECT * FROM attendance WHERE teacher_id = ? AND date = ?')
       .bind(body.teacher_id, istDate)
@@ -161,6 +173,28 @@ export const onRequestPost = async (context: { request: Request; env: Env }): Pr
       );
     }
 
+    if (body.type === 'OUT' && (!existing || !existing.punch_in_time)) {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          error: 'Punch-OUT से पहले आज की Punch-IN दर्ज होना अनिवार्य है।',
+        }),
+        { status: 400, headers: JSON_HEADERS }
+      );
+    }
+
+    if (body.type === 'OUT' && existing && existing.punch_out_time) {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          duplicate: true,
+          message: 'आज की Punch-OUT पहले से दर्ज है (Duplicate Blocked)।',
+          record: existing,
+        }),
+        { status: 409, headers: JSON_HEADERS }
+      );
+    }
+
     // 2. Store compressed selfie in Cloudflare KV with 60-day TTL (5184000s)
     const selfieId = `${body.teacher_id}_${istDate}_${body.type}_${Date.now()}`;
     let selfieUrl = `/api/attendance/selfie/${selfieId}`;
@@ -172,8 +206,8 @@ export const onRequestPost = async (context: { request: Request; env: Env }): Pr
       selfieUrl = body.selfie_base64;
     }
 
-    // 3. Calculate Late rule (15-min grace period)
-    const shiftMin = parseShiftMinutes(body.shift_start_time);
+    // 3. Calculate Late rule (15-min grace period) strictly from server D1 profile
+    const shiftMin = parseShiftMinutes(serverShiftStart);
     const lateMinutes = Math.max(0, currentMinutes - (shiftMin + 15));
     const computedStatus = lateMinutes > 0 ? 'LATE' : 'PRESENT';
 

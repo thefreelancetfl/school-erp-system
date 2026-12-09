@@ -44,7 +44,7 @@ import { sendFeeReminder, sendReceiptWhatsApp, openWhatsApp, sendAbsentAlert } f
 import { calculateTeacherSalary } from '../../utils/salary';
 import { StudentIDCard } from '../../components/common/StudentIDCard';
 import { useAuth } from '../../context/AuthContext';
-import { getISTDate } from '../../utils/istDate';
+import { getISTDate, getISTDateTime } from '../../utils/istDate';
 
 export const AdminDashboard: React.FC = () => {
   const { currentUser } = useAuth();
@@ -246,7 +246,7 @@ export const AdminDashboard: React.FC = () => {
       alert('कृपया छात्र चुनें!');
       return;
     }
-    const receiptNo = `REC-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const receiptNo = db.getNextReceiptNumber();
     const studentUser = data.users.find(u => u.id === counterStudentId);
     const newPayment: FeePayment = {
       id: `fp_counter_${Date.now()}`,
@@ -261,9 +261,9 @@ export const AdminDashboard: React.FC = () => {
       submitted_by_role: currentUser?.role || 'ACCOUNTANT',
       status: 'APPROVED',
       receipt_no: receiptNo,
-      verified_at: new Date().toISOString().replace('T', ' ').substring(0, 19),
+      verified_at: getISTDateTime(),
       admin_remark: `काउंटर शुल्क संग्रह: ${currentUser?.full_name || 'Accountant'} द्वारा ${counterPaymentMode === 'COUNTER_CASH' ? 'नकद (Cash)' : 'POS कार्ड स्वाइप'} प्राप्त`,
-      created_at: new Date().toISOString().replace('T', ' ').substring(0, 19)
+      created_at: getISTDateTime()
     };
     db.submitFeePayment(newPayment);
     refresh();
@@ -2343,6 +2343,143 @@ export const AdminDashboard: React.FC = () => {
                     </div>
                   );
                 })}
+              </div>
+            </div>
+
+            {/* Full Teacher Attendance Register & Selfie Audit Table + CSV Export */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-100 pb-3">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-purple-700" />
+                    <span>Complete Teacher Attendance Register & Selfie Audit</span>
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    सभी दिनों की सेल्फी, इन/आउट समय, GPS दूरी व अप्रूवल इतिहास देखें या Excel (CSV) डाउनलोड करें।
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const rows = [
+                      ['Date', 'Teacher', 'Punch In', 'Punch Out', 'Status', 'Distance (m)', 'Approval'],
+                      ...data.teacherAttendance
+                        .slice()
+                        .sort((a, b) => b.date.localeCompare(a.date))
+                        .map(rec => {
+                          const tUser = data.users.find(u => u.id === rec.teacher_id);
+                          return [
+                            rec.date,
+                            `"${(tUser?.full_name || rec.teacher_id).replace(/"/g, '""')}"`,
+                            rec.punch_in_time || '-',
+                            rec.punch_out_time || '-',
+                            rec.status,
+                            String(rec.distance_m ?? 0),
+                            rec.approval_status || 'approved',
+                          ];
+                        }),
+                    ];
+                    const csv = rows.map(r => r.join(',')).join('\n');
+                    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `teacher_attendance_${getISTDate()}.csv`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                  className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Export Attendance CSV (Excel)</span>
+                </button>
+              </div>
+
+              <div className="overflow-x-auto text-xs">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 text-slate-700 border-b border-slate-200">
+                      <th className="py-2.5 px-3 font-semibold">Date (IST)</th>
+                      <th className="py-2.5 px-3 font-semibold">Teacher</th>
+                      <th className="py-2.5 px-3 font-semibold">In / Out Time</th>
+                      <th className="py-2.5 px-3 font-semibold">Status & Dist</th>
+                      <th className="py-2.5 px-3 font-semibold">Selfie</th>
+                      <th className="py-2.5 px-3 font-semibold">Review</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-slate-700">
+                    {data.teacherAttendance
+                      .slice()
+                      .sort((a, b) => b.date.localeCompare(a.date))
+                      .map(rec => {
+                        const tUser = data.users.find(u => u.id === rec.teacher_id);
+                        const isRejected = rec.approval_status === 'rejected';
+                        return (
+                          <tr key={rec.id} className="hover:bg-slate-50">
+                            <td className="py-2.5 px-3 font-mono font-semibold">{rec.date}</td>
+                            <td className="py-2.5 px-3 font-bold text-slate-900">{tUser?.full_name || rec.teacher_id}</td>
+                            <td className="py-2.5 px-3">
+                              <span className="text-emerald-700 font-semibold">{rec.punch_in_time || '-'}</span>
+                              {' → '}
+                              <span className="text-blue-700 font-semibold">{rec.punch_out_time || '-'}</span>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${rec.status === 'LATE' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                                {rec.status}
+                              </span>
+                              {rec.distance_m !== undefined && (
+                                <span className="ml-1.5 text-[10px] text-slate-500">{rec.distance_m}m</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              {rec.punch_in_selfie_url ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewScreenshotUrl(rec.punch_in_selfie_url || null)}
+                                  className="text-purple-700 hover:underline font-bold flex items-center gap-1"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                  <span>View</span>
+                                </button>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              {!isAccountant ? (
+                                <div className="flex gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      void db.reviewTeacherAttendance(rec.id, 'approved');
+                                      refresh();
+                                    }}
+                                    className={`px-2 py-0.5 rounded text-[10px] font-bold ${!isRejected ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'}`}
+                                  >
+                                    Approve
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      void db.reviewTeacherAttendance(rec.id, 'rejected');
+                                      refresh();
+                                    }}
+                                    className={`px-2 py-0.5 rounded text-[10px] font-bold ${isRejected ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-700'}`}
+                                  >
+                                    Reject
+                                  </button>
+                                </div>
+                              ) : (
+                                <span className={`text-[10px] font-bold ${isRejected ? 'text-rose-600' : 'text-emerald-700'}`}>
+                                  {isRejected ? 'REJECTED' : 'APPROVED'}
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>

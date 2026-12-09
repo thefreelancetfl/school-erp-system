@@ -179,7 +179,10 @@ export const onRequestPut = async (context: { request: Request; env: Env }): Pro
       });
     }
 
-    const body = (await context.request.json()) as { data?: Record<string, unknown> };
+    const body = (await context.request.json()) as {
+      data?: Record<string, unknown>;
+      deleted?: { feeStructures?: string[]; substitutionLogs?: string[]; studentRemarks?: string[] };
+    };
     if (!body || !body.data) {
       return new Response(JSON.stringify({ error: 'Missing data payload' }), {
         status: 400,
@@ -194,6 +197,7 @@ export const onRequestPut = async (context: { request: Request; env: Env }): Pro
 
     const current = existingRow ? (JSON.parse(existingRow.value) as Record<string, unknown>) : {};
     const incoming = body.data;
+    const deleted = body.deleted || {};
     const updatedAt = new Date().toISOString();
 
     // Seed initial state only if DB is completely empty and caller is ADMIN
@@ -214,27 +218,37 @@ export const onRequestPut = async (context: { request: Request; env: Env }): Pro
     if (authUser.role === 'STUDENT') {
       const existingPayments = Array.isArray(current.feePayments) ? (current.feePayments as AnyRecord[]) : [];
       const incomingPayments = Array.isArray(incoming.feePayments) ? (incoming.feePayments as AnyRecord[]) : [];
-      // Students may only submit their own PENDING payments (cannot self-approve)
       const safeNewPending = incomingPayments.filter(
         p => p.student_id === authUser.id && p.status === 'PENDING'
       );
       next.feePayments = mergeById(existingPayments, safeNewPending);
     } else if (authUser.role === 'TEACHER') {
-      // Teachers can update studentAttendance, examMarks, examRemarks, studentRemarks, their own teacherLeaves, and submit PENDING feePayments
-      if (Array.isArray(incoming.studentAttendance)) {
-        next.studentAttendance = mergeById(
-          current.studentAttendance as AnyRecord[],
-          incoming.studentAttendance as AnyRecord[]
+      const allClasses = Array.isArray(current.classes) ? (current.classes as AnyRecord[]) : [];
+      const assignedClassIds = new Set(
+        allClasses.filter(c => c.class_teacher_id === authUser.id).map(c => c.id as string)
+      );
+      const tProfiles = (current.teachersProfile || {}) as Record<string, { permissions_json?: { can_mark_attendance?: boolean; can_enter_marks?: boolean } }>;
+      const tPerms = tProfiles[authUser.id]?.permissions_json;
+
+      if (Array.isArray(incoming.studentAttendance) && (tPerms?.can_mark_attendance !== false)) {
+        const allowedAtt = (incoming.studentAttendance as AnyRecord[]).filter(
+          a => assignedClassIds.size === 0 || assignedClassIds.has(String(a.class_id))
         );
+        next.studentAttendance = mergeById(current.studentAttendance as AnyRecord[], allowedAtt);
       }
-      if (Array.isArray(incoming.examMarks)) {
+      if (Array.isArray(incoming.examMarks) && (tPerms?.can_enter_marks !== false)) {
         next.examMarks = mergeById(current.examMarks as AnyRecord[], incoming.examMarks as AnyRecord[]);
       }
-      if (Array.isArray(incoming.examRemarks)) {
+      if (Array.isArray(incoming.examRemarks) && (tPerms?.can_enter_marks !== false)) {
         next.examRemarks = mergeById(current.examRemarks as AnyRecord[], incoming.examRemarks as AnyRecord[]);
       }
       if (Array.isArray(incoming.studentRemarks)) {
-        next.studentRemarks = mergeById(current.studentRemarks as AnyRecord[], incoming.studentRemarks as AnyRecord[]);
+        const ownRemarks = (incoming.studentRemarks as AnyRecord[]).filter(r => r.teacher_id === authUser.id);
+        let merged = mergeById(current.studentRemarks as AnyRecord[], ownRemarks);
+        if (deleted.studentRemarks?.length) {
+          merged = merged.filter(r => !deleted.studentRemarks!.includes(String(r.id)));
+        }
+        next.studentRemarks = merged;
       }
       if (Array.isArray(incoming.teacherLeaves)) {
         const ownLeaves = (incoming.teacherLeaves as AnyRecord[]).filter(l => l.teacher_id === authUser.id);
@@ -247,18 +261,28 @@ export const onRequestPut = async (context: { request: Request; env: Env }): Pro
         next.feePayments = mergeById(current.feePayments as AnyRecord[], teacherPending);
       }
     } else if (authUser.role === 'ACCOUNTANT') {
-      if (Array.isArray(incoming.feePayments)) next.feePayments = incoming.feePayments;
-      if (Array.isArray(incoming.feeStructures)) next.feeStructures = incoming.feeStructures;
+      if (Array.isArray(incoming.feePayments)) {
+        next.feePayments = mergeById(current.feePayments as AnyRecord[], incoming.feePayments as AnyRecord[]);
+      }
+      if (Array.isArray(incoming.feeStructures)) {
+        let mergedFs = mergeById(current.feeStructures as AnyRecord[], incoming.feeStructures as AnyRecord[]);
+        if (deleted.feeStructures?.length) {
+          mergedFs = mergedFs.filter(f => !deleted.feeStructures!.includes(String(f.id)));
+        }
+        next.feeStructures = mergedFs;
+      }
       if (incoming.studentsProfile) {
         next.studentsProfile = { ...(current.studentsProfile as AnyRecord), ...(incoming.studentsProfile as AnyRecord) };
       }
-      if (Array.isArray(incoming.sessions)) next.sessions = incoming.sessions;
+      if (Array.isArray(incoming.sessions)) {
+        next.sessions = mergeById(current.sessions as AnyRecord[], incoming.sessions as AnyRecord[]);
+      }
       if (incoming.settings && current.settings) {
         const incSet = incoming.settings as AnyRecord;
         next.settings = { ...(current.settings as AnyRecord), active_session_id: incSet.active_session_id };
       }
     } else if (authUser.role === 'ADMIN') {
-      // Preserve real password_hash from current store when incoming has masked '***'
+      // Preserve concurrent writes from Teachers/Students using row-level mergeById on shared collections
       const curUsers = Array.isArray(current.users) ? (current.users as AnyRecord[]) : [];
       const incUsers = Array.isArray(incoming.users) ? (incoming.users as AnyRecord[]) : curUsers;
       const mergedUsers = await Promise.all(
@@ -274,7 +298,30 @@ export const onRequestPut = async (context: { request: Request; env: Env }): Pro
         })
       );
 
-      Object.assign(next, incoming, { users: mergedUsers });
+      if (incoming.settings) next.settings = incoming.settings;
+      if (Array.isArray(incoming.sessions)) next.sessions = mergeById(current.sessions as AnyRecord[], incoming.sessions as AnyRecord[]);
+      next.users = mergedUsers;
+      if (incoming.teachersProfile) next.teachersProfile = { ...(current.teachersProfile as AnyRecord), ...(incoming.teachersProfile as AnyRecord) };
+      if (Array.isArray(incoming.classes)) next.classes = mergeById(current.classes as AnyRecord[], incoming.classes as AnyRecord[]);
+      if (incoming.studentsProfile) next.studentsProfile = { ...(current.studentsProfile as AnyRecord), ...(incoming.studentsProfile as AnyRecord) };
+      if (Array.isArray(incoming.feePayments)) next.feePayments = mergeById(current.feePayments as AnyRecord[], incoming.feePayments as AnyRecord[]);
+      if (Array.isArray(incoming.feeStructures)) {
+        let mergedFs = mergeById(current.feeStructures as AnyRecord[], incoming.feeStructures as AnyRecord[]);
+        if (deleted.feeStructures?.length) mergedFs = mergedFs.filter(f => !deleted.feeStructures!.includes(String(f.id)));
+        next.feeStructures = mergedFs;
+      }
+      if (Array.isArray(incoming.teacherLeaves)) next.teacherLeaves = mergeById(current.teacherLeaves as AnyRecord[], incoming.teacherLeaves as AnyRecord[]);
+      if (Array.isArray(incoming.substitutionLogs)) {
+        let mergedSubs = mergeById(current.substitutionLogs as AnyRecord[], incoming.substitutionLogs as AnyRecord[]);
+        if (deleted.substitutionLogs?.length) mergedSubs = mergedSubs.filter(s => !deleted.substitutionLogs!.includes(String(s.id)));
+        next.substitutionLogs = mergedSubs;
+      }
+      if (Array.isArray(incoming.homeworkNotices)) next.homeworkNotices = mergeById(current.homeworkNotices as AnyRecord[], incoming.homeworkNotices as AnyRecord[]);
+      // Preserve concurrent teacher studentAttendance / examMarks / studentRemarks
+      if (Array.isArray(incoming.studentAttendance)) next.studentAttendance = mergeById(current.studentAttendance as AnyRecord[], incoming.studentAttendance as AnyRecord[]);
+      if (Array.isArray(incoming.examMarks)) next.examMarks = mergeById(current.examMarks as AnyRecord[], incoming.examMarks as AnyRecord[]);
+      if (Array.isArray(incoming.examRemarks)) next.examRemarks = mergeById(current.examRemarks as AnyRecord[], incoming.examRemarks as AnyRecord[]);
+      if (Array.isArray(incoming.studentRemarks)) next.studentRemarks = mergeById(current.studentRemarks as AnyRecord[], incoming.studentRemarks as AnyRecord[]);
     }
 
     await context.env.DB

@@ -30,14 +30,27 @@ export function calculateTeacherSalary(
   attendanceRecords: TeacherAttendance[],
   targetDate: Date = new Date()
 ): SalaryCalculationResult {
-  const year = targetDate.getFullYear();
-  const month = targetDate.getMonth();
-  const totalDaysInMonth = new Date(year, month + 1, 0).getDate();
-  const currentDay = targetDate.getDate();
+  const istParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(targetDate);
 
-  const monthName = targetDate.toLocaleString('default', { month: 'long' });
+  const year = Number(istParts.find(p => p.type === 'year')?.value || targetDate.getFullYear());
+  const month = Number(istParts.find(p => p.type === 'month')?.value || targetDate.getMonth() + 1) - 1;
+  const totalDaysInMonth = new Date(year, month + 1, 0).getDate();
+  const currentDay = Number(istParts.find(p => p.type === 'day')?.value || targetDate.getDate());
+
+  const monthName = targetDate.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', month: 'long' });
   const baseSalary = profile.base_salary;
   const perDayRate = baseSalary / totalDaysInMonth;
+
+  // Count actual Sundays in the full month for exact working days
+  let actualSundaysInMonth = 0;
+  for (let d = 1; d <= totalDaysInMonth; d++) {
+    if (new Date(year, month, d).getDay() === 0) actualSundaysInMonth++;
+  }
 
   // Filter attendance records strictly for THIS teacher and this month
   const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
@@ -107,7 +120,7 @@ export function calculateTeacherSalary(
     monthName,
     year,
     totalDaysInMonth,
-    totalWorkingDays: totalDaysInMonth - 4, // approx 4 Sundays
+    totalWorkingDays: totalDaysInMonth - actualSundaysInMonth,
     perDayRate: Math.round(perDayRate),
     baseSalary,
     daysPresent,

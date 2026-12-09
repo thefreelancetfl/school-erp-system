@@ -323,6 +323,16 @@ export const TeacherDashboard: React.FC = () => {
       return;
     }
 
+    if (type === 'OUT' && !hasPunchedInToday) {
+      alert('Punch-OUT से पहले आज की Punch-IN दर्ज होना अनिवार्य है।');
+      return;
+    }
+
+    if (type === 'OUT' && todayRecord?.punch_out_time) {
+      alert(`आज की Punch-OUT पहले से दर्ज है (${todayRecord.punch_out_time})। डुप्लीकेट पंच-आउट अनुमत नहीं है।`);
+      return;
+    }
+
     setPunchingLoading(true);
     const timeStr = new Date().toLocaleTimeString('en-IN', {
       timeZone: 'Asia/Kolkata',
@@ -354,6 +364,7 @@ export const TeacherDashboard: React.FC = () => {
       type,
       lat: gpsCoords.latitude,
       lng: gpsCoords.longitude,
+      accuracy: gpsAccuracy,
       distance_m: gpsDistance || 0,
       selfie_base64: capturedSelfieUrl,
       shift_start_time: teacherProfile?.shift_start_time,
@@ -363,14 +374,14 @@ export const TeacherDashboard: React.FC = () => {
     refresh();
     setPunchingLoading(false);
 
-    if (!res.ok && res.duplicate) {
-      alert(res.message || 'आज की Punch-In पहले से दर्ज है।');
+    if (!res.ok) {
+      alert(res.message || 'Punch दर्ज नहीं हो सका। कृपया पुनः प्रयास करें।');
       return;
     }
 
     setCapturedSelfieUrl(null);
     setOffDutyMode(false);
-    alert(`सफलतापूर्वक Punch-${type} क्लाउड पर सुरक्षित हो गया (${res.record?.punch_in_time || timeStr})!`);
+    alert(`सफलतापूर्वक Punch-${type} क्लाउड पर सुरक्षित हो गया (${type === 'IN' ? res.record?.punch_in_time : res.record?.punch_out_time || timeStr})!`);
   };
 
   // 5. Submit Student Attendance & WhatsApp Trigger
@@ -751,7 +762,7 @@ export const TeacherDashboard: React.FC = () => {
 
                   <button
                     onClick={() => handlePunchAttendance('OUT')}
-                    disabled={punchingLoading || !hasPunchedInToday || !capturedSelfieUrl || !isInsideGeofence}
+                    disabled={punchingLoading || !hasPunchedInToday || Boolean(todayRecord?.punch_out_time) || !capturedSelfieUrl || !isInsideGeofence}
                     className="flex-1 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow disabled:opacity-40"
                   >
                     <Clock className="w-4 h-4" />

@@ -33,6 +33,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { db } from '../../services/db';
 import { FeePayment, StudentAttendance, ExamMark, ExamRemark, StudentRemark } from '../../types';
 import { buildUpiIntentLink } from '../../utils/upi';
+import { getISTDayOfMonth, getISTDateTime } from '../../utils/istDate';
 import { calculateGrade } from '../../utils/grades';
 import { sendReceiptWhatsApp } from '../../utils/whatsapp';
 import { PRINCIPAL_SIGNATURE_DATA_URL } from '../../assets/signature';
@@ -50,9 +51,9 @@ export const StudentDashboard: React.FC = () => {
   const studentProfile = currentUser ? data.studentsProfile[currentUser.id] : null;
   const studentClass = studentProfile ? data.classes.find(c => c.id === studentProfile.class_id) : null;
 
-  // Due date standard 10th of every month
+  // Due date standard 10th of every month (IST)
   const dueDateDay = data.settings.late_fee_due_day || 10;
-  const currentDay = new Date().getDate();
+  const currentDay = getISTDayOfMonth();
   const isPastDueDay = currentDay > dueDateDay;
   const lateFeeAmount = isPastDueDay ? (data.settings.late_fee_amount || 50) : 0;
 
@@ -118,16 +119,34 @@ export const StudentDashboard: React.FC = () => {
   const [screenshotUrl, setScreenshotUrl] = useState('');
   const [printReceiptPayment, setPrintReceiptPayment] = useState<FeePayment | null>(null);
 
-  // File upload handler for screenshot
+  // File upload handler for screenshot with Canvas compression (max 600px, JPEG 0.65)
   const handleScreenshotFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setScreenshotUrl(reader.result as string);
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      alert(language === 'hi' ? 'फोटो 10MB से छोटी होनी चाहिए।' : 'Image file must be under 10MB.');
+      return;
     }
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxW = 600;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          setScreenshotUrl(canvas.toDataURL('image/jpeg', 0.65));
+        } else {
+          setScreenshotUrl(reader.result as string);
+        }
+      };
+      img.src = reader.result as string;
+    };
+    reader.readAsDataURL(file);
   };
 
   // Student's payments
@@ -170,16 +189,25 @@ export const StudentDashboard: React.FC = () => {
     `Fee_${selectedFeeOption}`
   );
 
-  // Handle submit payment proof
+  // Handle submit payment proof (Strict 12-digit numeric UTR & duplicate UTR block)
   const handleSubmitProof = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentUser || !utrNumber) {
+    const cleanUtr = utrNumber.trim();
+    if (!currentUser || !cleanUtr) {
       alert(language === 'hi' ? 'कृपया 12-अंकों का UPI UTR / Transaction Reference Number दर्ज करें।' : 'Please enter 12-digit UPI UTR / Reference Number.');
       return;
     }
 
-    if (utrNumber.trim().length < 8) {
-      alert(language === 'hi' ? 'कृपया सही 12-अंकों का UTR नंबर भरें।' : 'Please enter a valid 12-digit UTR number.');
+    if (!/^\d{12}$/.test(cleanUtr)) {
+      alert(language === 'hi' ? 'कृपया ठीक 12 अंकों (केवल संख्या) का सही UTR नंबर भरें।' : 'Please enter a valid 12-digit numeric UTR number.');
+      return;
+    }
+
+    const isDuplicateUtr = data.feePayments.some(
+      p => p.utr_number === cleanUtr && p.status !== 'REJECTED'
+    );
+    if (isDuplicateUtr) {
+      alert(language === 'hi' ? 'यह UTR नंबर पहले ही उपयोग किया जा चुका है! डुप्लीकेट UTR अनुमत नहीं है।' : 'Duplicate UTR detected! This UTR number has already been submitted.');
       return;
     }
 
@@ -190,17 +218,18 @@ export const StudentDashboard: React.FC = () => {
       session_id: data.settings.active_session_id,
       amount_paid: totalPayableAmount,
       late_fine: lateFeeAmount,
-      utr_number: utrNumber.trim(),
+      utr_number: cleanUtr,
       screenshot_url: screenshotUrl,
       payment_mode: 'UPI',
       month_name: selectedFeeTitle,
       submitted_by_role: 'STUDENT',
       status: 'PENDING',
-      created_at: new Date().toISOString().replace('T', ' ').substring(0, 19)
+      created_at: getISTDateTime()
     };
 
     db.submitFeePayment(payment);
     setUtrNumber('');
+    setScreenshotUrl('');
     refresh();
     alert(language === 'hi' ? 'शुल्क भुगतान सत्यापन हेतु सबमिट कर दिया गया! स्कूल अकाउंटेंट बैंक स्टेटमेंट से मिलान करके अप्रूव करेगा।' : 'Fee payment submitted for verification! School Accountant will verify against bank statement.');
   };

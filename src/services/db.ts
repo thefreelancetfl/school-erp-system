@@ -24,7 +24,7 @@ import {
   TeacherLeave,
   SubstitutionLog
 } from '../types';
-import { getISTDate } from '../utils/istDate';
+import { getISTDate, getISTDateTime } from '../utils/istDate';
 
 const API_ENDPOINT = '/api/state';
 const PUBLIC_ENDPOINT = '/api/public';
@@ -780,6 +780,12 @@ class DBService {
   private lastSyncCheckAt = 0;
   private isSaving = false;
   private isAuthenticated = false;
+  private pendingDeleted: { feeStructures: string[]; substitutionLogs: string[]; studentRemarks: string[] } = {
+    feeStructures: [],
+    substitutionLogs: [],
+    studentRemarks: [],
+  };
+  public lastSyncError: string | null = null;
 
   constructor() {
     this.data = JSON.parse(JSON.stringify(initialSeed));
@@ -820,21 +826,11 @@ class DBService {
 
   private normalizeState(parsed: Partial<DatabaseState>): DatabaseState {
     const merged: DatabaseState = { ...JSON.parse(JSON.stringify(initialSeed)), ...parsed };
-    if (!merged.studentRemarks || merged.studentRemarks.length === 0) {
-      merged.studentRemarks = initialSeed.studentRemarks;
-    }
-    if (!merged.feeStructures || merged.feeStructures.length < 5) {
-      merged.feeStructures = initialSeed.feeStructures;
-    }
-    if (!merged.feePayments || merged.feePayments.length < 4) {
-      merged.feePayments = initialSeed.feePayments;
-    }
-    if (!merged.teacherLeaves) {
-      merged.teacherLeaves = initialSeed.teacherLeaves;
-    }
-    if (!merged.substitutionLogs) {
-      merged.substitutionLogs = initialSeed.substitutionLogs;
-    }
+    if (!Array.isArray(merged.studentRemarks)) merged.studentRemarks = [];
+    if (!Array.isArray(merged.feeStructures)) merged.feeStructures = [];
+    if (!Array.isArray(merged.feePayments)) merged.feePayments = [];
+    if (!Array.isArray(merged.teacherLeaves)) merged.teacherLeaves = [];
+    if (!Array.isArray(merged.substitutionLogs)) merged.substitutionLogs = [];
     return merged;
   }
 
@@ -875,22 +871,45 @@ class DBService {
   private async pushToCloud(): Promise<void> {
     if (typeof fetch === 'undefined') return;
     this.isSaving = true;
-    try {
-      const res = await fetch(API_ENDPOINT, {
+    const deletedSnapshot = {
+      feeStructures: [...this.pendingDeleted.feeStructures],
+      substitutionLogs: [...this.pendingDeleted.substitutionLogs],
+      studentRemarks: [...this.pendingDeleted.studentRemarks],
+    };
+
+    const attemptSave = () =>
+      fetch(API_ENDPOINT, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ data: this.data }),
+        body: JSON.stringify({ data: this.data, deleted: deletedSnapshot }),
       });
+
+    try {
+      let res: Response;
+      try {
+        res = await attemptSave();
+      } catch {
+        await new Promise(r => setTimeout(r, 900));
+        res = await attemptSave();
+      }
+
       if (res.ok) {
         const result = (await res.json()) as { updated_at?: string };
         if (result.updated_at) {
           this.lastUpdatedAt = result.updated_at;
         }
+        this.pendingDeleted = { feeStructures: [], substitutionLogs: [], studentRemarks: [] };
+        this.lastSyncError = null;
+      } else {
+        this.lastSyncError = `Cloud save failed (${res.status})`;
+        console.error(this.lastSyncError);
       }
     } catch (e) {
+      this.lastSyncError = 'Network error: डेटा क्लाउड पर सेव नहीं हो सका। कृपया इंटरनेट जांचें।';
       console.error('Error saving to Cloudflare D1:', e);
     } finally {
       this.isSaving = false;
+      this.notify();
     }
   }
 
@@ -1004,6 +1023,7 @@ class DBService {
     type: 'IN' | 'OUT';
     lat: number;
     lng: number;
+    accuracy?: number;
     distance_m: number;
     selfie_base64: string;
     shift_start_time?: string;
@@ -1018,9 +1038,9 @@ class DBService {
           type: payload.type,
           lat: payload.lat,
           lng: payload.lng,
+          accuracy: payload.accuracy,
           distance_m: payload.distance_m,
           selfie_base64: payload.selfie_base64,
-          shift_start_time: payload.shift_start_time,
         }),
       });
       return res;
@@ -1031,7 +1051,6 @@ class DBService {
       try {
         res = await attempt();
       } catch {
-        // 1 auto-retry after 900ms on network glitch
         await new Promise(r => setTimeout(r, 900));
         res = await attempt();
       }
@@ -1041,28 +1060,36 @@ class DBService {
         return { ok: false, duplicate: true, message: dup.message, record: dup.record };
       }
 
-      if (res.ok) {
-        const json = (await res.json()) as { ok: boolean; record?: TeacherAttendance };
-        if (json.record) {
-          const existingIdx = this.data.teacherAttendance.findIndex(
-            a => a.teacher_id === json.record!.teacher_id && a.date === json.record!.date
-          );
-          if (existingIdx !== -1) {
-            this.data.teacherAttendance[existingIdx] = json.record;
-          } else {
-            this.data.teacherAttendance.push(json.record);
-          }
-          this.notify();
-          return { ok: true, record: json.record };
-        }
+      if (!res.ok) {
+        const errPayload = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+        return {
+          ok: false,
+          message: errPayload.error || errPayload.message || `Server rejected punch (${res.status})`,
+        };
       }
-    } catch (e) {
-      console.warn('Attendance API fallback to /api/state:', e);
-    }
 
-    // Fallback in local dev when Functions aren't running
-    this.punchTeacherAttendance(payload.fallbackRecord);
-    return { ok: true, record: payload.fallbackRecord };
+      const json = (await res.json()) as { ok: boolean; record?: TeacherAttendance };
+      if (json.record) {
+        const existingIdx = this.data.teacherAttendance.findIndex(
+          a => a.teacher_id === json.record!.teacher_id && a.date === json.record!.date
+        );
+        if (existingIdx !== -1) {
+          this.data.teacherAttendance[existingIdx] = json.record;
+        } else {
+          this.data.teacherAttendance.push(json.record);
+        }
+        this.notify();
+        return { ok: true, record: json.record };
+      }
+      return { ok: false, message: 'Invalid response from attendance server' };
+    } catch (e) {
+      if (import.meta.env.DEV) {
+        console.warn('Dev fallback punch:', e);
+        this.punchTeacherAttendance(payload.fallbackRecord);
+        return { ok: true, record: payload.fallbackRecord };
+      }
+      return { ok: false, message: 'नेटवर्क त्रुटि: सर्वर से संपर्क नहीं हो सका। कृपया पुनः प्रयास करें।' };
+    }
   }
 
   public async reviewTeacherAttendance(
@@ -1104,6 +1131,21 @@ class DBService {
   }
 
   // --- Fee Payments ---
+  public getNextReceiptNumber(): string {
+    const year = getISTDate().split('-')[0];
+    let maxSeq = 0;
+    for (const p of this.data.feePayments) {
+      if (p.receipt_no) {
+        const match = p.receipt_no.match(/(\d+)$/);
+        if (match) {
+          const n = parseInt(match[1], 10);
+          if (!isNaN(n) && n > maxSeq) maxSeq = n;
+        }
+      }
+    }
+    return `REC-${year}-${String(maxSeq + 1).padStart(4, '0')}`;
+  }
+
   public submitFeePayment(payment: FeePayment): FeePayment {
     this.data.feePayments.push(payment);
     this.save();
@@ -1120,9 +1162,9 @@ class DBService {
     if (p) {
       p.status = status;
       p.admin_remark = adminRemark;
-      p.verified_at = new Date().toISOString().replace('T', ' ').substring(0, 19);
+      p.verified_at = getISTDateTime();
       if (status === 'APPROVED') {
-        p.receipt_no = receiptNo || `REC-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+        p.receipt_no = receiptNo || this.getNextReceiptNumber();
       }
       this.save();
       return p;
@@ -1180,6 +1222,7 @@ class DBService {
 
   public deleteFeeStructure(id: string): void {
     this.data.feeStructures = this.data.feeStructures.filter(f => f.id !== id);
+    this.pendingDeleted.feeStructures.push(id);
     this.save();
   }
 
@@ -1196,6 +1239,7 @@ class DBService {
   public deleteStudentRemark(id: string): void {
     if (!this.data.studentRemarks) return;
     this.data.studentRemarks = this.data.studentRemarks.filter(r => r.id !== id);
+    this.pendingDeleted.studentRemarks.push(id);
     this.save();
   }
 
@@ -1243,6 +1287,7 @@ class DBService {
   public deleteSubstitutionLog(id: string): void {
     if (!this.data.substitutionLogs) return;
     this.data.substitutionLogs = this.data.substitutionLogs.filter(s => s.id !== id);
+    this.pendingDeleted.substitutionLogs.push(id);
     this.save();
   }
 

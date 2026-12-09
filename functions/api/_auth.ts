@@ -8,9 +8,20 @@ export interface AuthUserPayload {
 
 export interface AuthEnv {
   JWT_SECRET?: string;
+  ENVIRONMENT?: string;
 }
 
 const FALLBACK_DEV_SECRET = 'dev-only-local-fallback-secret-change-in-prod';
+
+function getRequiredSecret(env: AuthEnv): string {
+  if (env.JWT_SECRET && env.JWT_SECRET.length >= 16) {
+    return env.JWT_SECRET;
+  }
+  if (env.ENVIRONMENT === 'production') {
+    throw new Error('CRITICAL: JWT_SECRET Cloudflare Secret is missing in production');
+  }
+  return FALLBACK_DEV_SECRET;
+}
 
 function base64UrlEncode(data: Uint8Array | string): string {
   const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
@@ -46,7 +57,7 @@ export async function signJwt(
   env: AuthEnv,
   ttlSeconds = 86400
 ): Promise<string> {
-  const secret = env.JWT_SECRET || FALLBACK_DEV_SECRET;
+  const secret = getRequiredSecret(env);
   const fullPayload: AuthUserPayload = {
     ...payload,
     exp: Math.floor(Date.now() / 1000) + ttlSeconds,
@@ -64,7 +75,7 @@ export async function verifyJwt(token: string, env: AuthEnv): Promise<AuthUserPa
     const parts = token.split('.');
     if (parts.length !== 3) return null;
     const [headerB64, payloadB64, sigB64] = parts;
-    const secret = env.JWT_SECRET || FALLBACK_DEV_SECRET;
+    const secret = getRequiredSecret(env);
     const key = await getHmacKey(secret);
     const valid = await crypto.subtle.verify(
       'HMAC',

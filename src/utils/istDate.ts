@@ -1,3 +1,11 @@
+export function getISTDayOfMonth(date: Date = new Date()): number {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+  }).formatToParts(date);
+  return Number(parts.find(p => p.type === 'day')?.value || date.getDate());
+}
+
 export function getISTDate(date: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Kolkata',

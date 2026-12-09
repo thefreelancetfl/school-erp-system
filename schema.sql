@@ -98,6 +98,9 @@ CREATE TABLE IF NOT EXISTS teacher_attendance (
     punch_out_lng REAL,
     punch_out_selfie_url TEXT,
     status TEXT CHECK(status IN ('PRESENT', 'HALF_DAY', 'LATE', 'LEAVE')) DEFAULT 'PRESENT',
+    approval_status TEXT CHECK(approval_status IN ('approved', 'rejected')) DEFAULT 'approved',
+    late_minutes INTEGER DEFAULT 0,
+    distance_m INTEGER DEFAULT 0,
     leave_type TEXT CHECK(leave_type IN ('NONE', 'PAID', 'UNPAID')) DEFAULT 'NONE',
     FOREIGN KEY (teacher_id) REFERENCES users(id),
     UNIQUE (teacher_id, date)

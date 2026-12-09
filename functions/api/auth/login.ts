@@ -44,21 +44,28 @@ export const onRequestPost = async (context: { request: Request; env: Env }): Pr
       });
     }
 
+    const clientIp = context.request.headers.get('CF-Connecting-IP') || 'unknown';
     const lockKey = `lock:${cleanUser}`;
+    const ipLockKey = `lock_ip:${clientIp}`;
     let lockState: { attempts: number; lockedUntil: number } = { attempts: 0, lockedUntil: 0 };
+    let ipLockState: { attempts: number; lockedUntil: number } = { attempts: 0, lockedUntil: 0 };
 
     if (context.env.SCHOOL_ERP_KV) {
-      const raw = await context.env.SCHOOL_ERP_KV.get(lockKey);
-      if (raw) {
-        lockState = JSON.parse(raw);
-      }
-      if (lockState.lockedUntil && Date.now() < lockState.lockedUntil) {
-        const minsLeft = Math.ceil((lockState.lockedUntil - Date.now()) / 60000);
+      const [rawUser, rawIp] = await Promise.all([
+        context.env.SCHOOL_ERP_KV.get(lockKey),
+        context.env.SCHOOL_ERP_KV.get(ipLockKey),
+      ]);
+      if (rawUser) lockState = JSON.parse(rawUser);
+      if (rawIp) ipLockState = JSON.parse(rawIp);
+
+      if ((lockState.lockedUntil && Date.now() < lockState.lockedUntil) || (ipLockState.lockedUntil && Date.now() < ipLockState.lockedUntil)) {
+        const until = Math.max(lockState.lockedUntil || 0, ipLockState.lockedUntil || 0);
+        const minsLeft = Math.ceil((until - Date.now()) / 60000);
         return new Response(
           JSON.stringify({
             ok: false,
             locked: true,
-            error: `सुरक्षा लॉक: लगातार 5 गलत पासवर्ड के कारण खाता ${minsLeft} मिनट के लिए लॉक है।`,
+            error: `सुरक्षा लॉक: लगातार गलत पासवर्ड प्रयासों के कारण लॉगिन ${minsLeft} मिनट के लिए लॉक है।`,
           }),
           { status: 429, headers: JSON_HEADERS }
         );
@@ -94,13 +101,24 @@ export const onRequestPost = async (context: { request: Request; env: Env }): Pr
           await context.env.SCHOOL_ERP_KV.delete(lockKey);
         }
 
-        // Auto-upgrade legacy plaintext seed password to PBKDF2 hash in D1
-        if (check.needsRehash && storeData?.users) {
-          matched.password_hash = await hashPassword(cleanPass);
-          await context.env.DB
-            .prepare('UPDATE erp_store SET value = ?, updated_at = ? WHERE key = ?')
-            .bind(JSON.stringify(storeData), new Date().toISOString(), 'main')
-            .run();
+        // Auto-upgrade legacy plaintext seed password safely by re-reading fresh store row
+        if (check.needsRehash) {
+          const newHash = await hashPassword(cleanPass);
+          const freshRow = await context.env.DB
+            .prepare('SELECT value FROM erp_store WHERE key = ?')
+            .bind('main')
+            .first<{ value: string }>();
+          if (freshRow) {
+            const freshStore = JSON.parse(freshRow.value) as { users?: Array<{ id: string; password_hash: string }> };
+            const targetUser = freshStore.users?.find(u => u.id === matched.id);
+            if (targetUser && !targetUser.password_hash.startsWith('pbkdf2:')) {
+              targetUser.password_hash = newHash;
+              await context.env.DB
+                .prepare('UPDATE erp_store SET value = ?, updated_at = ? WHERE key = ?')
+                .bind(JSON.stringify(freshStore), new Date().toISOString(), 'main')
+                .run();
+            }
+          }
         }
 
         const token = await signJwt(
@@ -132,9 +150,16 @@ export const onRequestPost = async (context: { request: Request; env: Env }): Pr
     };
 
     if (context.env.SCHOOL_ERP_KV) {
-      await context.env.SCHOOL_ERP_KV.put(lockKey, JSON.stringify(nextState), {
-        expirationTtl: 15 * 60,
-      });
+      const nextIpAttempts = (ipLockState.attempts || 0) + 1;
+      const ipLocked = nextIpAttempts >= 15;
+      await Promise.all([
+        context.env.SCHOOL_ERP_KV.put(lockKey, JSON.stringify(nextState), { expirationTtl: 15 * 60 }),
+        context.env.SCHOOL_ERP_KV.put(
+          ipLockKey,
+          JSON.stringify({ attempts: nextIpAttempts, lockedUntil: ipLocked ? Date.now() + 15 * 60 * 1000 : 0 }),
+          { expirationTtl: 15 * 60 }
+        ),
+      ]);
     }
 
     return new Response(
