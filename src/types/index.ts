@@ -96,6 +96,9 @@ export interface TeacherAttendance {
   punch_out_lng?: number;
   punch_out_selfie_url?: string;
   status: 'PRESENT' | 'HALF_DAY' | 'LATE' | 'LEAVE';
+  approval_status?: 'approved' | 'rejected';
+  late_minutes?: number;
+  distance_m?: number;
   leave_type: 'NONE' | 'PAID' | 'UNPAID';
 }
 

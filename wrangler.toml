@@ -8,6 +8,11 @@ binding = "DB"
 database_name = "school-erp-db"
 database_id = "00f54ea8-e887-4f28-b363-6f4dbdd53891"
 
+# Cloudflare KV Namespace Binding (60-Day Selfie TTL & Auth Lockout)
+[[kv_namespaces]]
+binding = "SCHOOL_ERP_KV"
+id = "f3317525c0ec47029e686265651614fd"
+
 [vars]
 ENVIRONMENT = "production"
 JWT_SECRET = "super-secret-jwt-key-for-school-erp-2026"

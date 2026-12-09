@@ -1,5 +1,5 @@
 // ==========================================================
-// GEOLOCATION & HAVERSINE FORMULA UTILITY
+// GEOLOCATION & HAVERSINE FORMULA UTILITY (WITH INDOOR DRIFT BUFFER)
 // ==========================================================
 
 export function calculateDistanceMeters(
@@ -22,7 +22,7 @@ export function calculateDistanceMeters(
   return Math.round(d);
 }
 
-export function getCurrentCoordinates(): Promise<{ latitude: number; longitude: number }> {
+export function getCurrentCoordinates(): Promise<{ latitude: number; longitude: number; accuracy: number }> {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
       reject(new Error('Geolocation is not supported by your browser'));
@@ -32,7 +32,8 @@ export function getCurrentCoordinates(): Promise<{ latitude: number; longitude: 
       position => {
         resolve({
           latitude: position.coords.latitude,
-          longitude: position.coords.longitude
+          longitude: position.coords.longitude,
+          accuracy: position.coords.accuracy || 25
         });
       },
       error => {

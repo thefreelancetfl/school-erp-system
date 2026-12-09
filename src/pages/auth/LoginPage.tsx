@@ -29,9 +29,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ settings, onBackToPublic }
     setLoading(true);
 
     try {
-      const success = await login(username, password);
-      if (!success) {
-        setError('Invalid username or password.');
+      const result = await login(username, password);
+      if (!result.ok) {
+        setError(result.error || 'Invalid username or password.');
       }
     } catch (err) {
       setError('Login error. Please retry.');

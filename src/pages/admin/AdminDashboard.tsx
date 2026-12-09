@@ -2252,6 +2252,83 @@ export const AdminDashboard: React.FC = () => {
                         </div>
                       </div>
 
+                      {/* Latest Selfie Proof & Admin Approve / Reject Review */}
+                      {(() => {
+                        const latestRec = data.teacherAttendance
+                          .filter(a => a.teacher_id === t.id && a.punch_in_time)
+                          .sort((a, b) => b.date.localeCompare(a.date))[0];
+                        if (!latestRec) return null;
+                        const isRejected = latestRec.approval_status === 'rejected';
+                        return (
+                          <div className="p-3 bg-white rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                              {latestRec.punch_in_selfie_url && (
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewScreenshotUrl(latestRec.punch_in_selfie_url || null)}
+                                  className="shrink-0 group relative"
+                                  title="Click to inspect full selfie"
+                                >
+                                  <img
+                                    src={latestRec.punch_in_selfie_url}
+                                    alt="Punch Selfie"
+                                    className="w-14 h-11 rounded-lg object-cover border border-slate-300 group-hover:ring-2 group-hover:ring-purple-500"
+                                  />
+                                </button>
+                              )}
+                              <div className="text-[11px]">
+                                <div className="font-bold text-slate-800">
+                                  Latest Punch ({latestRec.date}): {latestRec.punch_in_time}
+                                  {latestRec.punch_out_time ? ` → ${latestRec.punch_out_time}` : ''}
+                                </div>
+                                <div className="text-slate-500 flex items-center gap-2">
+                                  <span>Status: <strong>{latestRec.status}</strong></span>
+                                  {latestRec.distance_m !== undefined && <span>• Dist: {latestRec.distance_m}m</span>}
+                                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                    isRejected ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'
+                                  }`}>
+                                    {isRejected ? 'REJECTED (0 Hrs)' : 'AUTO-APPROVED'}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+
+                            {!isAccountant && (
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    void db.reviewTeacherAttendance(latestRec.id, 'approved');
+                                    refresh();
+                                  }}
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                                    !isRejected
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                  }`}
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    void db.reviewTeacherAttendance(latestRec.id, 'rejected');
+                                    refresh();
+                                  }}
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                                    isRejected
+                                      ? 'bg-rose-600 text-white'
+                                      : 'bg-rose-50 text-rose-700 hover:bg-rose-100'
+                                  }`}
+                                >
+                                  Reject (0 Hrs)
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
+
                       <div className="flex justify-end pt-1">
                         <button
                           onClick={() => window.print()}

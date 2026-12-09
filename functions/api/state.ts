@@ -5,6 +5,7 @@ interface Env {
         first: <T = unknown>() => Promise<T | null>;
         run: () => Promise<{ success: boolean }>;
       };
+      all: <T = unknown>() => Promise<{ results: T[] }>;
     };
   };
 }
@@ -35,9 +36,34 @@ export const onRequestGet = async (context: PagesContext): Promise<Response> => 
       });
     }
 
+    const parsed = JSON.parse(row.value) as { teacherAttendance?: Record<string, unknown>[] };
+
+    // D1-First Auto-Merge: merge rows from SQL `attendance` table into `teacherAttendance`
+    try {
+      const attResult = await context.env.DB
+        .prepare('SELECT * FROM attendance')
+        .all<Record<string, unknown>>();
+      if (attResult && Array.isArray(attResult.results) && attResult.results.length > 0) {
+        const list = Array.isArray(parsed.teacherAttendance) ? parsed.teacherAttendance : [];
+        for (const d1Row of attResult.results) {
+          const idx = list.findIndex(
+            a => a.id === d1Row.id || (a.teacher_id === d1Row.teacher_id && a.date === d1Row.date)
+          );
+          if (idx !== -1) {
+            list[idx] = d1Row;
+          } else {
+            list.push(d1Row);
+          }
+        }
+        parsed.teacherAttendance = list;
+      }
+    } catch {
+      // Attendance table merge skipped if empty/uninitialized
+    }
+
     return new Response(
       JSON.stringify({
-        data: JSON.parse(row.value),
+        data: parsed,
         updated_at: row.updated_at,
       }),
       { status: 200, headers: JSON_HEADERS }

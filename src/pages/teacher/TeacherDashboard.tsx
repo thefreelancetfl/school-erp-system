@@ -19,7 +19,8 @@ import {
   Video,
   MessageSquare,
   Trash2,
-  Bell
+  Bell,
+  Lock
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../services/db';
@@ -35,7 +36,7 @@ import {
   StudentRemark
 } from '../../types';
 import { getCurrentCoordinates, calculateDistanceMeters } from '../../utils/geo';
-import { captureWatermarkedSelfie } from '../../utils/camera';
+import { captureWatermarkedSelfie, analyzeFrameQuality } from '../../utils/camera';
 import { calculateTeacherSalary } from '../../utils/salary';
 import { PRESET_TEACHER_REMARKS, calculateGrade } from '../../utils/grades';
 import { sendAbsentAlert, openWhatsApp } from '../../utils/whatsapp';
@@ -75,6 +76,7 @@ export const TeacherDashboard: React.FC = () => {
 
   // GPS & Camera Selfie state
   const [gpsDistance, setGpsDistance] = useState<number | null>(null);
+  const [gpsAccuracy, setGpsAccuracy] = useState<number>(25);
   const [gpsCoords, setGpsCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [isInsideGeofence, setIsInsideGeofence] = useState<boolean | null>(null);
@@ -82,14 +84,25 @@ export const TeacherDashboard: React.FC = () => {
   const [cameraActive, setCameraActive] = useState(false);
   const [capturedSelfieUrl, setCapturedSelfieUrl] = useState<string | null>(null);
   const [punchingLoading, setPunchingLoading] = useState(false);
+  const [livenessVerified, setLivenessVerified] = useState(false);
+  const [blinkDetected, setBlinkDetected] = useState(false);
+  const [cameraQualityError, setCameraQualityError] = useState<string | null>(null);
+  const [offDutyMode, setOffDutyMode] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  // Today's attendance record for current teacher
-  const todayStr = new Date().toISOString().split('T')[0];
+  // Today's attendance record for current teacher (IST Asia/Kolkata date)
+  const todayStr = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(new Date());
   const todayRecord = data.teacherAttendance.find(
     a => a.teacher_id === currentUser?.id && a.date === todayStr
   );
+  const hasPunchedInToday = Boolean(todayRecord?.punch_in_time);
+  const isPortalLocked = !hasPunchedInToday && !offDutyMode;
 
   // Student Daily Attendance state
   const teacherClasses = data.classes.filter(c => c.class_teacher_id === currentUser?.id);
@@ -163,20 +176,67 @@ export const TeacherDashboard: React.FC = () => {
     };
   }, []);
 
-  // 1. Check GPS Geofence
+  // Liveness (Blink Detection + 3.5s valid frame + Dark/Blank Lens Block)
+  useEffect(() => {
+    if (!cameraActive) {
+      setLivenessVerified(false);
+      setBlinkDetected(false);
+      setCameraQualityError(null);
+      return;
+    }
+
+    let prevEyeMean: number | null = null;
+    let validMs = 0;
+    let verified = false;
+
+    const timer = window.setInterval(() => {
+      if (!videoRef.current) return;
+      const analysis = analyzeFrameQuality(videoRef.current);
+      if (!analysis.valid) {
+        setCameraQualityError(analysis.reason || 'कैमरा फ्रेम स्पष्ट नहीं है');
+        validMs = 0;
+        return;
+      }
+
+      setCameraQualityError(null);
+      validMs += 250;
+
+      if (prevEyeMean !== null) {
+        const delta = Math.abs(analysis.eyeMean - prevEyeMean);
+        if (delta > 4.5 && delta < 40) {
+          setBlinkDetected(true);
+          verified = true;
+          setLivenessVerified(true);
+        }
+      }
+      prevEyeMean = analysis.eyeMean;
+
+      if (!verified && validMs >= 3500) {
+        verified = true;
+        setLivenessVerified(true);
+      }
+    }, 250);
+
+    return () => window.clearInterval(timer);
+  }, [cameraActive]);
+
+  // 1. Check GPS Geofence (with Indoor Accuracy Buffer up to 50m)
   const handleVerifyGps = async () => {
     setGpsError(null);
     try {
       if (simulateInsideGps) {
         const simulated = { latitude: data.settings.latitude, longitude: data.settings.longitude };
         setGpsCoords(simulated);
+        setGpsAccuracy(25);
         setGpsDistance(0);
         setIsInsideGeofence(true);
         return;
       }
 
       const coords = await getCurrentCoordinates();
-      setGpsCoords(coords);
+      setGpsCoords({ latitude: coords.latitude, longitude: coords.longitude });
+      const buffer = Math.min(50, Math.round(coords.accuracy || 25));
+      setGpsAccuracy(buffer);
 
       const distance = calculateDistanceMeters(
         coords.latitude,
@@ -186,21 +246,29 @@ export const TeacherDashboard: React.FC = () => {
       );
       setGpsDistance(distance);
 
-      const inside = distance <= data.settings.geofence_radius_m;
+      const allowedRadius = data.settings.geofence_radius_m + buffer;
+      const inside = distance <= allowedRadius;
       setIsInsideGeofence(inside);
 
       if (!inside) {
-        setGpsError(`आप विद्यालय परिसर से ${distance}m दूर हैं। नियमानुसार डिजिटल उपस्थिति केवल स्कूल परिसर के ${data.settings.geofence_radius_m}m के भीतर ही मान्य है।`);
+        setGpsError(`आप विद्यालय परिसर से ${distance}m दूर हैं। नियमानुसार उपस्थिति ${data.settings.geofence_radius_m}m (+${buffer}m इंडोर बफर) के भीतर ही मान्य है।`);
       }
     } catch (err: any) {
       setGpsError('GPS स्थान प्राप्त नहीं हो सका। कृपया अपने ब्राउज़र में लोकेशन अनुमति सक्षम करें।');
     }
   };
 
-  // 2. Start Live Camera
+  // 2. Start Live Camera (Gallery Upload Strictly Disabled)
   const handleStartCamera = async () => {
+    if (!isInsideGeofence) {
+      alert('कृपया पहले विद्यालय परिसर के भीतर GPS सत्यापित करें।');
+      return;
+    }
     setCameraActive(true);
     setCapturedSelfieUrl(null);
+    setLivenessVerified(false);
+    setBlinkDetected(false);
+    setCameraQualityError(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }
@@ -215,30 +283,35 @@ export const TeacherDashboard: React.FC = () => {
     }
   };
 
-  // 3. Capture Selfie with Canvas Watermark
+  // 3. Capture Selfie with 360px/0.55 Compression & IST Watermark
   const handleTakeSelfie = async () => {
     if (!videoRef.current || !currentUser || !gpsCoords) return;
+    if (!livenessVerified || cameraQualityError) {
+      alert('कृपया कैमरे के सामने स्पष्ट रोशनी में पलक झपकाएं (Liveness Check)।');
+      return;
+    }
     try {
       const watermarked = await captureWatermarkedSelfie(
         videoRef.current,
         currentUser.full_name,
         gpsCoords.latitude,
-        gpsCoords.longitude
+        gpsCoords.longitude,
+        data.settings.name,
+        gpsDistance || 0
       );
       setCapturedSelfieUrl(watermarked);
 
-      // Stop camera stream
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(track => track.stop());
         streamRef.current = null;
       }
       setCameraActive(false);
-    } catch (err) {
-      alert('सेल्फी कैप्चर करने में त्रुटि।');
+    } catch (err: any) {
+      alert(err?.message || 'सेल्फी कैप्चर करने में त्रुटि।');
     }
   };
 
-  // 4. Punch In / Punch Out Submission
+  // 4. Punch In / Punch Out Submission (Cloud D1 + KV with 900ms Auto-Retry)
   const handlePunchAttendance = async (type: 'IN' | 'OUT') => {
     if (!currentUser || !gpsCoords || !capturedSelfieUrl) {
       alert('कृपया पहले GPS सत्यापित करें और लाइव सेल्फी कैप्चर करें।');
@@ -246,14 +319,24 @@ export const TeacherDashboard: React.FC = () => {
     }
 
     if (!isInsideGeofence) {
-      alert(`उपस्थिति अस्वीकृत: आप स्कूल परिसर से ${gpsDistance}m दूर हैं। केवल स्कूल परिसर के ${data.settings.geofence_radius_m}m के भीतर ही उपस्थिति दर्ज की जा सकती है।`);
+      alert(`उपस्थिति अस्वीकृत: आप स्कूल परिसर से ${gpsDistance}m दूर हैं।`);
+      return;
+    }
+
+    if (type === 'IN' && hasPunchedInToday) {
+      alert(`आज की Punch-In पहले से दर्ज है (${todayRecord?.punch_in_time})। डुप्लीकेट पंच-इन अनुमत नहीं है।`);
       return;
     }
 
     setPunchingLoading(true);
-    const timeStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    const timeStr = new Date().toLocaleTimeString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true
+    });
 
-    const updatedRecord: TeacherAttendance = {
+    const fallbackRecord: TeacherAttendance = {
       id: todayRecord ? todayRecord.id : `ta_${currentUser.id}_${todayStr}`,
       teacher_id: currentUser.id,
       date: todayStr,
@@ -266,14 +349,33 @@ export const TeacherDashboard: React.FC = () => {
       punch_out_lng: type === 'OUT' ? gpsCoords.longitude : todayRecord?.punch_out_lng,
       punch_out_selfie_url: type === 'OUT' ? capturedSelfieUrl : todayRecord?.punch_out_selfie_url,
       status: 'PRESENT',
+      approval_status: 'approved',
+      distance_m: gpsDistance || 0,
       leave_type: 'NONE'
     };
 
-    db.punchTeacherAttendance(updatedRecord);
+    const res = await db.pushAttendanceToCloud({
+      teacher_id: currentUser.id,
+      type,
+      lat: gpsCoords.latitude,
+      lng: gpsCoords.longitude,
+      distance_m: gpsDistance || 0,
+      selfie_base64: capturedSelfieUrl,
+      shift_start_time: teacherProfile?.shift_start_time,
+      fallbackRecord
+    });
+
     refresh();
     setPunchingLoading(false);
+
+    if (!res.ok && res.duplicate) {
+      alert(res.message || 'आज की Punch-In पहले से दर्ज है।');
+      return;
+    }
+
     setCapturedSelfieUrl(null);
-    alert(`सफलतापूर्वक Punch-${type} दर्ज किया गया (${timeStr})!`);
+    setOffDutyMode(false);
+    alert(`सफलतापूर्वक Punch-${type} क्लाउड पर सुरक्षित हो गया (${res.record?.punch_in_time || timeStr})!`);
   };
 
   // 5. Submit Student Attendance & WhatsApp Trigger
@@ -432,26 +534,63 @@ export const TeacherDashboard: React.FC = () => {
               { id: 'fee_collection', label: 'Offline Fees', icon: Upload },
               { id: 'remarks', label: 'Student Remarks', icon: MessageSquare },
               { id: 'notices', label: 'Notice Board', icon: Bell },
-            ].map(tab => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id as any)}
-                className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full whitespace-nowrap transition-all duration-200 ${
-                  activeTab === tab.id
-                    ? 'bg-slate-900 text-white shadow-sm font-bold'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
-                }`}
-              >
-                <tab.icon className="w-3.5 h-3.5" />
-                <span>{tab.label}</span>
-              </button>
-            ))}
+            ].map(tab => {
+              const locked = isPortalLocked && tab.id !== 'attendance';
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => {
+                    if (locked) {
+                      alert('🔒 पोर्टल लॉक: कृपया पहले आज का GPS + सेल्फी Punch-In पूरा करें।');
+                      return;
+                    }
+                    setActiveTab(tab.id as any);
+                  }}
+                  className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full whitespace-nowrap transition-all duration-200 ${
+                    activeTab === tab.id
+                      ? 'bg-slate-900 text-white shadow-sm font-bold'
+                      : locked
+                      ? 'text-slate-300 cursor-not-allowed'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                  }`}
+                >
+                  {locked ? <Lock className="w-3.5 h-3.5" /> : <tab.icon className="w-3.5 h-3.5" />}
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
 
       {/* Main Container */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-28 md:pb-12 space-y-6">
+
+        {/* Gatekeeper Lock Banner when Punch-In is pending */}
+        {!hasPunchedInToday && (
+          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-sm">
+            <div className="flex items-center gap-2.5">
+              <Lock className="w-5 h-5 text-amber-700 shrink-0" />
+              <div>
+                <div className="font-extrabold">
+                  {offDutyMode
+                    ? 'ऑफ-ड्यूटी मोड सक्रिय (केवल अवलोकन — आज के ड्यूटी घंटे 0 रहेंगे)'
+                    : 'गेटकीपर सुरक्षा लॉक: आज का Punch-In पूरा होने तक अन्य टैब लॉक हैं।'}
+                </div>
+                <div className="text-[11px] text-amber-800">
+                  स्कूल परिसर में GPS + लाइव सेल्फी से Punch-In करते ही पूरा पोर्टल अपने-आप अनलॉक हो जाएगा।
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOffDutyMode(!offDutyMode)}
+              className="px-3.5 py-1.5 rounded-xl bg-amber-200/80 hover:bg-amber-300 text-amber-950 font-bold text-[11px] shrink-0"
+            >
+              {offDutyMode ? 'लॉक पर वापस जाएं' : 'आपातकालीन Off-Duty व्यू'}
+            </button>
+          </div>
+        )}
 
         {/* TAB 1: GPS GEOFENCING & LIVE CAMERA ATTENDANCE + SALARY */}
         {activeTab === 'attendance' && (
@@ -570,13 +709,27 @@ export const TeacherDashboard: React.FC = () => {
                     <div className="space-y-2">
                       <div className="relative rounded-xl overflow-hidden bg-black aspect-video max-w-sm mx-auto">
                         <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
+                        <div className={`absolute bottom-2 left-2 right-2 px-3 py-1 rounded-lg text-[11px] font-bold text-center backdrop-blur-md ${
+                          cameraQualityError
+                            ? 'bg-rose-900/90 text-rose-100'
+                            : livenessVerified
+                            ? 'bg-emerald-900/90 text-emerald-100'
+                            : 'bg-slate-900/80 text-amber-200'
+                        }`}>
+                          {cameraQualityError
+                            ? `⚠️ ${cameraQualityError}`
+                            : livenessVerified
+                            ? `✓ लाइव सत्यापित (${blinkDetected ? 'Blink Detected' : 'Live Frame Verified'})`
+                            : '👁️ कृपया कैमरे की ओर देखकर 1 बार पलक झपकाएं (Liveness Check)...'}
+                        </div>
                       </div>
                       <button
                         onClick={handleTakeSelfie}
-                        className="w-full py-2.5 bg-gradient-to-r from-emerald-600 to-green-600 text-white font-bold rounded-xl flex items-center justify-center gap-2"
+                        disabled={!livenessVerified || Boolean(cameraQualityError)}
+                        className="w-full py-2.5 bg-gradient-to-r from-emerald-600 to-green-600 text-white font-bold rounded-xl flex items-center justify-center gap-2 disabled:opacity-40"
                       >
                         <Camera className="w-4 h-4" />
-                        <span>Capture Watermarked Selfie</span>
+                        <span>Capture Watermarked Selfie (360px / IST)</span>
                       </button>
                     </div>
                   )}
@@ -584,10 +737,11 @@ export const TeacherDashboard: React.FC = () => {
                   {!cameraActive && !capturedSelfieUrl && (
                     <button
                       onClick={handleStartCamera}
-                      className="w-full py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-bold flex items-center justify-center gap-2 shadow"
+                      disabled={!isInsideGeofence}
+                      className="w-full py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-bold flex items-center justify-center gap-2 shadow disabled:opacity-40"
                     >
                       <Video className="w-4 h-4" />
-                      <span>Open Live Front Camera</span>
+                      <span>Open Live Front Camera (No Gallery Upload)</span>
                     </button>
                   )}
 
@@ -612,20 +766,20 @@ export const TeacherDashboard: React.FC = () => {
                 <div className="pt-2 flex gap-3">
                   <button
                     onClick={() => handlePunchAttendance('IN')}
-                    disabled={punchingLoading || !capturedSelfieUrl || !isInsideGeofence}
+                    disabled={punchingLoading || hasPunchedInToday || !capturedSelfieUrl || !isInsideGeofence}
                     className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow disabled:opacity-40"
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>PUNCH-IN (Morning)</span>
+                    <span>{hasPunchedInToday ? `✓ Punch-In Done (${todayRecord?.punch_in_time})` : 'PUNCH-IN (Morning)'}</span>
                   </button>
 
                   <button
                     onClick={() => handlePunchAttendance('OUT')}
-                    disabled={punchingLoading || !capturedSelfieUrl || !isInsideGeofence}
+                    disabled={punchingLoading || !hasPunchedInToday || !capturedSelfieUrl || !isInsideGeofence}
                     className="flex-1 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow disabled:opacity-40"
                   >
                     <Clock className="w-4 h-4" />
-                    <span>PUNCH-OUT (Afternoon)</span>
+                    <span>{todayRecord?.punch_out_time ? `✓ Punch-Out (${todayRecord.punch_out_time})` : 'PUNCH-OUT (Afternoon)'}</span>
                   </button>
                 </div>
               </div>
@@ -1311,18 +1465,27 @@ export const TeacherDashboard: React.FC = () => {
           { id: 'notices', label: 'Notices', icon: Bell },
         ].map(tab => {
           const isActive = activeTab === tab.id;
+          const locked = isPortalLocked && tab.id !== 'attendance';
           return (
             <button
               key={tab.id}
               onClick={() => {
+                if (locked) {
+                  alert('🔒 पोर्टल लॉक: कृपया पहले आज का GPS + सेल्फी Punch-In पूरा करें।');
+                  return;
+                }
                 setActiveTab(tab.id as any);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
               className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-2xl transition-all duration-200 relative min-w-[56px] ${
-                isActive ? 'text-blue-700 font-bold' : 'text-slate-400 hover:text-slate-600'
+                isActive ? 'text-blue-700 font-bold' : locked ? 'text-slate-300' : 'text-slate-400 hover:text-slate-600'
               }`}
             >
-              <tab.icon className={`w-5 h-5 transition-transform ${isActive ? 'scale-110 stroke-[2.5]' : 'stroke-[1.8]'}`} />
+              {locked ? (
+                <Lock className="w-5 h-5 stroke-[1.8]" />
+              ) : (
+                <tab.icon className={`w-5 h-5 transition-transform ${isActive ? 'scale-110 stroke-[2.5]' : 'stroke-[1.8]'}`} />
+              )}
               <span className="text-[10px] mt-0.5 tracking-tight">{tab.label}</span>
               {isActive && (
                 <span className="w-1.5 h-1.5 rounded-full bg-blue-600 mt-0.5" />

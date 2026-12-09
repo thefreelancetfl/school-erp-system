@@ -50,6 +50,9 @@ export function calculateTeacherSalary(
   let unpaidLeaves = 0;
 
   monthRecords.forEach(rec => {
+    if (rec.approval_status === 'rejected') {
+      return; // Rejected punch counts as 0 duty hours/days
+    }
     if (rec.status === 'PRESENT') {
       daysPresent += 1;
     } else if (rec.status === 'HALF_DAY') {

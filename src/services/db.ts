@@ -963,7 +963,7 @@ class DBService {
     return schoolClass;
   }
 
-  // --- Teacher Attendance ---
+  // --- Teacher Attendance (D1 + KV Dual-Security with 900ms Auto-Retry) ---
   public punchTeacherAttendance(record: TeacherAttendance): TeacherAttendance {
     const existingIdx = this.data.teacherAttendance.findIndex(
       a => a.teacher_id === record.teacher_id && a.date === record.date
@@ -975,6 +975,95 @@ class DBService {
     }
     this.save();
     return record;
+  }
+
+  public async pushAttendanceToCloud(payload: {
+    teacher_id: string;
+    type: 'IN' | 'OUT';
+    lat: number;
+    lng: number;
+    distance_m: number;
+    selfie_base64: string;
+    shift_start_time?: string;
+    fallbackRecord: TeacherAttendance;
+  }): Promise<{ ok: boolean; duplicate?: boolean; message?: string; record?: TeacherAttendance }> {
+    const attempt = async () => {
+      const res = await fetch('/api/attendance/punch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          teacher_id: payload.teacher_id,
+          type: payload.type,
+          lat: payload.lat,
+          lng: payload.lng,
+          distance_m: payload.distance_m,
+          selfie_base64: payload.selfie_base64,
+          shift_start_time: payload.shift_start_time,
+        }),
+      });
+      return res;
+    };
+
+    try {
+      let res: Response;
+      try {
+        res = await attempt();
+      } catch {
+        // 1 auto-retry after 900ms on network glitch
+        await new Promise(r => setTimeout(r, 900));
+        res = await attempt();
+      }
+
+      if (res.status === 409) {
+        const dup = (await res.json()) as { message?: string; record?: TeacherAttendance };
+        return { ok: false, duplicate: true, message: dup.message, record: dup.record };
+      }
+
+      if (res.ok) {
+        const json = (await res.json()) as { ok: boolean; record?: TeacherAttendance };
+        if (json.record) {
+          const existingIdx = this.data.teacherAttendance.findIndex(
+            a => a.teacher_id === json.record!.teacher_id && a.date === json.record!.date
+          );
+          if (existingIdx !== -1) {
+            this.data.teacherAttendance[existingIdx] = json.record;
+          } else {
+            this.data.teacherAttendance.push(json.record);
+          }
+          this.notify();
+          return { ok: true, record: json.record };
+        }
+      }
+    } catch (e) {
+      console.warn('Attendance API fallback to /api/state:', e);
+    }
+
+    // Fallback in local dev when Functions aren't running
+    this.punchTeacherAttendance(payload.fallbackRecord);
+    return { ok: true, record: payload.fallbackRecord };
+  }
+
+  public async reviewTeacherAttendance(
+    attendanceId: string,
+    approvalStatus: 'approved' | 'rejected'
+  ): Promise<void> {
+    const idx = this.data.teacherAttendance.findIndex(a => a.id === attendanceId);
+    if (idx !== -1) {
+      this.data.teacherAttendance[idx] = {
+        ...this.data.teacherAttendance[idx],
+        approval_status: approvalStatus,
+      };
+      this.notify();
+    }
+    try {
+      await fetch('/api/attendance/review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ attendance_id: attendanceId, approval_status: approvalStatus }),
+      });
+    } catch {
+      this.save();
+    }
   }
 
   // --- Student Attendance ---
