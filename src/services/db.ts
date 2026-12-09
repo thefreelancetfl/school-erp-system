@@ -774,18 +774,18 @@ class DBService {
   private data: DatabaseState;
   private listeners: Set<() => void> = new Set();
   private lastUpdatedAt: string | null = null;
+  private lastSyncCheckAt = 0;
   private isSaving = false;
 
   constructor() {
     this.data = JSON.parse(JSON.stringify(initialSeed));
     if (typeof window !== 'undefined') {
       void this.syncFromCloud();
-      window.addEventListener('focus', () => {
-        void this.syncFromCloud();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && Date.now() - this.lastSyncCheckAt > 30000) {
+          void this.syncFromCloud();
+        }
       });
-      window.setInterval(() => {
-        void this.syncFromCloud();
-      }, 5000);
     }
   }
 
@@ -828,6 +828,7 @@ class DBService {
 
   public async syncFromCloud(): Promise<void> {
     if (this.isSaving || typeof fetch === 'undefined') return;
+    this.lastSyncCheckAt = Date.now();
     try {
       const res = await fetch(API_ENDPOINT, { cache: 'no-store' });
       if (!res.ok) return;
