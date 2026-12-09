@@ -29,7 +29,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const state = db.getState();
     setAvailableUsers(state.users);
 
-    const savedUserId = localStorage.getItem(CURRENT_USER_ID_KEY);
+    const savedUserId = sessionStorage.getItem(CURRENT_USER_ID_KEY);
     if (savedUserId) {
       const user = state.users.find(u => u.id === savedUserId);
       if (user && user.is_active) {
@@ -41,6 +41,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     refreshUserData();
+    return db.subscribe(() => refreshUserData());
   }, []);
 
   const login = async (username: string, password: string): Promise<boolean> => {
@@ -51,7 +52,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     if (user && user.is_active) {
       setCurrentUser(user);
-      localStorage.setItem(CURRENT_USER_ID_KEY, user.id);
+      sessionStorage.setItem(CURRENT_USER_ID_KEY, user.id);
       return true;
     }
     return false;
@@ -59,7 +60,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = () => {
     setCurrentUser(null);
-    localStorage.removeItem(CURRENT_USER_ID_KEY);
+    sessionStorage.removeItem(CURRENT_USER_ID_KEY);
   };
 
   const switchUser = (userId: string) => {
@@ -67,7 +68,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const user = state.users.find(u => u.id === userId);
     if (user && user.is_active) {
       setCurrentUser(user);
-      localStorage.setItem(CURRENT_USER_ID_KEY, user.id);
+      sessionStorage.setItem(CURRENT_USER_ID_KEY, user.id);
     }
   };
 

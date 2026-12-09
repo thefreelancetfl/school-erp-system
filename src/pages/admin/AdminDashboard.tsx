@@ -55,6 +55,7 @@ export const AdminDashboard: React.FC = () => {
   // Local reactive copy of db state
   const [data, setData] = useState(db.getState());
   const refresh = () => setData({ ...db.getState() });
+  useEffect(() => db.subscribe(refresh), []);
 
   // Counter Fee Collection form state
   const [counterStudentId, setCounterStudentId] = useState('');

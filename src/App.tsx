@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from './context/AuthContext';
 import { db } from './services/db';
 import { PublicNavbar } from './components/public/PublicNavbar';
@@ -19,6 +19,7 @@ import { InstagramModal } from './components/public/InstagramModal';
 export const App: React.FC = () => {
   const { currentUser } = useAuth();
   const [data, setData] = useState(db.getState());
+  useEffect(() => db.subscribe(() => setData({ ...db.getState() })), []);
   const [publicTab, setPublicTab] = useState<string>('home');
   const [showLoginModal, setShowLoginModal] = useState<boolean>(false);
   const [selectedInstagramPost, setSelectedInstagramPost] = useState<InstagramPost | null>(null);

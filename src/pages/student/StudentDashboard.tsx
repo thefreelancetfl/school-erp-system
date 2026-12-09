@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   GraduationCap, 
   CreditCard, 
@@ -43,6 +43,7 @@ export const StudentDashboard: React.FC = () => {
   const { t, language } = useLanguage();
   const [data, setData] = useState(db.getState());
   const refresh = () => setData({ ...db.getState() });
+  useEffect(() => db.subscribe(refresh), []);
 
   const [activeTab, setActiveTab] = useState<'fees' | 'attendance' | 'report_card' | 'id_card' | 'remarks' | 'notices'>('fees');
 

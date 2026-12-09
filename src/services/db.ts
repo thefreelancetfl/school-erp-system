@@ -1,6 +1,7 @@
 // ==========================================================
-// LOCAL DATABASE & STORE (MIRRORS CLOUDFLARE D1 + R2)
-// Initialized from schema.sql & seed.sql with full reactivity
+// CLOUDFLARE D1 DATABASE & SYNC STORE
+// Zero localStorage: All state is persisted centrally in D1
+// and synchronized across all devices and users.
 // ==========================================================
 
 import {
@@ -24,7 +25,7 @@ import {
   SubstitutionLog
 } from '../types';
 
-const STORAGE_KEY = 'school_erp_d1_database_v1';
+const API_ENDPOINT = '/api/state';
 
 export interface DatabaseState {
   settings: SchoolSettings;
@@ -768,49 +769,111 @@ export const initialSeed: DatabaseState = {
   ]
 };
 
-// Database Service with localStorage persistence and API synchronization
+// Database Service with central Cloudflare D1 persistence and live multi-device sync
 class DBService {
   private data: DatabaseState;
+  private listeners: Set<() => void> = new Set();
+  private lastUpdatedAt: string | null = null;
+  private isSaving = false;
 
   constructor() {
-    this.data = this.load();
+    this.data = JSON.parse(JSON.stringify(initialSeed));
+    if (typeof window !== 'undefined') {
+      void this.syncFromCloud();
+      window.addEventListener('focus', () => {
+        void this.syncFromCloud();
+      });
+      window.setInterval(() => {
+        void this.syncFromCloud();
+      }, 5000);
+    }
   }
 
-  private load(): DatabaseState {
+  public subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private notify(): void {
+    this.listeners.forEach(fn => {
+      try {
+        fn();
+      } catch (e) {
+        console.error('Subscriber notification error', e);
+      }
+    });
+  }
+
+  private normalizeState(parsed: Partial<DatabaseState>): DatabaseState {
+    const merged: DatabaseState = { ...JSON.parse(JSON.stringify(initialSeed)), ...parsed };
+    if (!merged.studentRemarks || merged.studentRemarks.length === 0) {
+      merged.studentRemarks = initialSeed.studentRemarks;
+    }
+    if (!merged.feeStructures || merged.feeStructures.length < 5) {
+      merged.feeStructures = initialSeed.feeStructures;
+    }
+    if (!merged.feePayments || merged.feePayments.length < 4) {
+      merged.feePayments = initialSeed.feePayments;
+    }
+    if (!merged.teacherLeaves) {
+      merged.teacherLeaves = initialSeed.teacherLeaves;
+    }
+    if (!merged.substitutionLogs) {
+      merged.substitutionLogs = initialSeed.substitutionLogs;
+    }
+    return merged;
+  }
+
+  public async syncFromCloud(): Promise<void> {
+    if (this.isSaving || typeof fetch === 'undefined') return;
     try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        // Ensure studentRemarks and new fields exist
-        if (!parsed.studentRemarks || parsed.studentRemarks.length === 0) {
-          parsed.studentRemarks = initialSeed.studentRemarks;
-        }
-        if (!parsed.feeStructures || parsed.feeStructures.length < 5) {
-          parsed.feeStructures = initialSeed.feeStructures;
-        }
-        if (!parsed.feePayments || parsed.feePayments.length < 4) {
-          parsed.feePayments = initialSeed.feePayments;
-        }
-        if (!parsed.teacherLeaves) {
-          parsed.teacherLeaves = initialSeed.teacherLeaves;
-        }
-        if (!parsed.substitutionLogs) {
-          parsed.substitutionLogs = initialSeed.substitutionLogs;
-        }
-        return { ...initialSeed, ...parsed };
+      const res = await fetch(API_ENDPOINT, { cache: 'no-store' });
+      if (!res.ok) return;
+      const payload = (await res.json()) as { data?: Partial<DatabaseState> | null; updated_at?: string | null };
+
+      if (payload.data === null) {
+        // Seed remote Cloudflare D1 on first ever boot
+        await this.pushToCloud();
+        return;
+      }
+
+      if (payload.data && payload.updated_at !== this.lastUpdatedAt) {
+        this.data = this.normalizeState(payload.data);
+        this.lastUpdatedAt = payload.updated_at ?? null;
+        this.notify();
       }
     } catch (e) {
-      console.warn('Could not read from localStorage, using initialSeed', e);
+      console.warn('Cloud sync skipped (offline or local dev):', e);
     }
-    return initialSeed;
+  }
+
+  private async pushToCloud(): Promise<void> {
+    if (typeof fetch === 'undefined') return;
+    this.isSaving = true;
+    try {
+      const res = await fetch(API_ENDPOINT, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: this.data }),
+      });
+      if (res.ok) {
+        const result = (await res.json()) as { updated_at?: string };
+        if (result.updated_at) {
+          this.lastUpdatedAt = result.updated_at;
+        }
+      }
+    } catch (e) {
+      console.error('Error saving to Cloudflare D1:', e);
+    } finally {
+      this.isSaving = false;
+    }
   }
 
   private save(): void {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
-    } catch (e) {
-      console.error('Error saving to localStorage', e);
-    }
+    this.notify();
+    void this.pushToCloud();
   }
 
   public resetToDefault(): DatabaseState {

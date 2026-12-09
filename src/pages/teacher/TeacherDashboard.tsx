@@ -44,6 +44,7 @@ export const TeacherDashboard: React.FC = () => {
   const { currentUser } = useAuth();
   const [data, setData] = useState(db.getState());
   const refresh = () => setData({ ...db.getState() });
+  useEffect(() => db.subscribe(refresh), []);
 
   const teacherProfile = currentUser ? data.teachersProfile[currentUser.id] : null;
 
