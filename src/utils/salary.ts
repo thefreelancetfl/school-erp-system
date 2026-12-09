@@ -39,9 +39,11 @@ export function calculateTeacherSalary(
   const baseSalary = profile.base_salary;
   const perDayRate = baseSalary / totalDaysInMonth;
 
-  // Filter attendance records for this month
+  // Filter attendance records strictly for THIS teacher and this month
   const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
-  const monthRecords = attendanceRecords.filter(a => a.date.startsWith(monthPrefix));
+  const monthRecords = attendanceRecords.filter(
+    a => a.teacher_id === profile.user_id && a.date.startsWith(monthPrefix)
+  );
 
   let daysPresent = 0;
   let halfDays = 0;

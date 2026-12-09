@@ -1,14 +1,23 @@
+import {
+  AuthEnv,
+  signJwt,
+  buildAuthCookie,
+  verifyPassword,
+  hashPassword,
+} from '../_auth';
+
 interface KVNamespace {
   get: (key: string) => Promise<string | null>;
   put: (key: string, value: string, opts?: { expirationTtl?: number }) => Promise<void>;
   delete: (key: string) => Promise<void>;
 }
 
-interface Env {
+interface Env extends AuthEnv {
   DB: {
     prepare: (q: string) => {
       bind: (...v: unknown[]) => {
         first: <T = unknown>() => Promise<T | null>;
+        run: () => Promise<{ success: boolean }>;
       };
     };
   };
@@ -62,24 +71,59 @@ export const onRequestPost = async (context: { request: Request; env: Env }): Pr
       .first<{ value: string }>();
 
     const storeData = storeRow
-      ? (JSON.parse(storeRow.value) as { users?: Array<{ id: string; username: string; password_hash: string; is_active: number }> })
+      ? (JSON.parse(storeRow.value) as {
+          users?: Array<{
+            id: string;
+            username: string;
+            password_hash: string;
+            role: 'ADMIN' | 'ACCOUNTANT' | 'TEACHER' | 'STUDENT';
+            full_name: string;
+            is_active: number;
+          }>;
+        })
       : null;
 
     const matched = storeData?.users?.find(
-      u => u.username.toLowerCase() === cleanUser && u.password_hash === cleanPass && u.is_active === 1
+      u => u.username.toLowerCase() === cleanUser && u.is_active === 1
     );
 
     if (matched) {
-      if (context.env.SCHOOL_ERP_KV) {
-        await context.env.SCHOOL_ERP_KV.delete(lockKey);
+      const check = await verifyPassword(cleanPass, matched.password_hash);
+      if (check.valid) {
+        if (context.env.SCHOOL_ERP_KV) {
+          await context.env.SCHOOL_ERP_KV.delete(lockKey);
+        }
+
+        // Auto-upgrade legacy plaintext seed password to PBKDF2 hash in D1
+        if (check.needsRehash && storeData?.users) {
+          matched.password_hash = await hashPassword(cleanPass);
+          await context.env.DB
+            .prepare('UPDATE erp_store SET value = ?, updated_at = ? WHERE key = ?')
+            .bind(JSON.stringify(storeData), new Date().toISOString(), 'main')
+            .run();
+        }
+
+        const token = await signJwt(
+          {
+            id: matched.id,
+            username: matched.username,
+            role: matched.role,
+            full_name: matched.full_name,
+          },
+          context.env
+        );
+
+        const { password_hash: _removed, ...safeUser } = matched;
+        return new Response(JSON.stringify({ ok: true, user: safeUser }), {
+          status: 200,
+          headers: {
+            ...JSON_HEADERS,
+            'Set-Cookie': buildAuthCookie(token),
+          },
+        });
       }
-      return new Response(JSON.stringify({ ok: true, user: matched }), {
-        status: 200,
-        headers: JSON_HEADERS,
-      });
     }
 
-    // Increment failed attempt counter; lock for 15 minutes on 5th failure
     const nextAttempts = (lockState.attempts || 0) + 1;
     const isNowLocked = nextAttempts >= 5;
     const nextState = {

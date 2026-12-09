@@ -1,6 +1,5 @@
 // ==========================================================
-// AUTHENTICATION CONTEXT (JWT / ROLE-BASED ACCESS CONTROL)
-// No public registration. Only Admin creates accounts.
+// AUTHENTICATION CONTEXT (HTTPONLY JWT + ROLE-BASED ACCESS)
 // ==========================================================
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
@@ -19,7 +18,7 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const CURRENT_USER_ID_KEY = 'school_erp_auth_user_id';
+const DEV_USER_ID_KEY = 'school_erp_dev_user_id';
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -28,20 +27,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const refreshUserData = () => {
     const state = db.getState();
     setAvailableUsers(state.users);
-
-    const savedUserId = sessionStorage.getItem(CURRENT_USER_ID_KEY);
-    if (savedUserId) {
-      const user = state.users.find(u => u.id === savedUserId);
-      if (user && user.is_active) {
-        setCurrentUser(user);
-        return;
-      }
-    }
   };
 
   useEffect(() => {
+    let active = true;
+    const bootstrapAuth = async () => {
+      try {
+        const res = await fetch('/api/auth/me', { cache: 'no-store' });
+        if (res.ok) {
+          const json = (await res.json()) as { authenticated?: boolean; user?: User };
+          if (active && json.authenticated && json.user) {
+            setCurrentUser(json.user);
+            db.setAuthenticated(true);
+            return;
+          }
+        }
+      } catch {
+        // Offline / local Vite dev fallback
+      }
+
+      if (import.meta.env.DEV) {
+        const saved = sessionStorage.getItem(DEV_USER_ID_KEY);
+        if (saved && active) {
+          const user = db.getState().users.find(u => u.id === saved && u.is_active === 1);
+          if (user) {
+            setCurrentUser(user);
+            db.setAuthenticated(true);
+          }
+        }
+      }
+    };
+
+    void bootstrapAuth();
     refreshUserData();
-    return db.subscribe(() => refreshUserData());
+    const unsub = db.subscribe(() => refreshUserData());
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
   const login = async (username: string, password: string): Promise<{ ok: boolean; error?: string }> => {
@@ -59,38 +82,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const okData = (await res.json()) as { ok: boolean; user?: User };
         if (okData.ok && okData.user) {
           setCurrentUser(okData.user);
-          sessionStorage.setItem(CURRENT_USER_ID_KEY, okData.user.id);
+          db.setAuthenticated(true);
           return { ok: true };
         }
       }
     } catch {
-      // Offline / vite dev fallback
+      // Offline / local Vite dev fallback
     }
 
-    const state = db.getState();
-    const user = state.users.find(
-      u => u.username.toLowerCase() === username.trim().toLowerCase() && u.password_hash === password.trim()
-    );
-
-    if (user && user.is_active) {
-      setCurrentUser(user);
-      sessionStorage.setItem(CURRENT_USER_ID_KEY, user.id);
-      return { ok: true };
+    if (import.meta.env.DEV) {
+      const state = db.getState();
+      const user = state.users.find(
+        u => u.username.toLowerCase() === username.trim().toLowerCase() && u.password_hash === password.trim()
+      );
+      if (user && user.is_active) {
+        setCurrentUser(user);
+        sessionStorage.setItem(DEV_USER_ID_KEY, user.id);
+        db.setAuthenticated(true);
+        return { ok: true };
+      }
     }
+
     return { ok: false, error: 'Invalid username or password.' };
   };
 
   const logout = () => {
     setCurrentUser(null);
-    sessionStorage.removeItem(CURRENT_USER_ID_KEY);
+    db.setAuthenticated(false);
+    sessionStorage.removeItem(DEV_USER_ID_KEY);
+    void fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
   };
 
   const switchUser = (userId: string) => {
+    if (!import.meta.env.DEV) return;
     const state = db.getState();
     const user = state.users.find(u => u.id === userId);
     if (user && user.is_active) {
       setCurrentUser(user);
-      sessionStorage.setItem(CURRENT_USER_ID_KEY, user.id);
+      sessionStorage.setItem(DEV_USER_ID_KEY, user.id);
     }
   };
 
@@ -103,7 +132,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         logout,
         switchUser,
         availableUsers,
-        refreshUserData
+        refreshUserData,
       }}
     >
       {children}

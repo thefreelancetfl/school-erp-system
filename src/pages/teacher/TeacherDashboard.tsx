@@ -37,6 +37,7 @@ import {
 } from '../../types';
 import { getCurrentCoordinates, calculateDistanceMeters } from '../../utils/geo';
 import { captureWatermarkedSelfie, analyzeFrameQuality } from '../../utils/camera';
+import { getISTDate } from '../../utils/istDate';
 import { calculateTeacherSalary } from '../../utils/salary';
 import { PRESET_TEACHER_REMARKS, calculateGrade } from '../../utils/grades';
 import { sendAbsentAlert, openWhatsApp } from '../../utils/whatsapp';
@@ -53,7 +54,7 @@ export const TeacherDashboard: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'attendance' | 'student_att' | 'marks' | 'fee_collection' | 'remarks' | 'notices'>('attendance');
 
   // Leave Application state
-  const [leaveDate, setLeaveDate] = useState(new Date().toISOString().split('T')[0]);
+  const [leaveDate, setLeaveDate] = useState(getISTDate());
   const [leaveType, setLeaveType] = useState<'CASUAL' | 'MEDICAL' | 'PAID' | 'UNPAID'>('CASUAL');
   const [leaveReason, setLeaveReason] = useState('');
 
@@ -80,7 +81,6 @@ export const TeacherDashboard: React.FC = () => {
   const [gpsCoords, setGpsCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [isInsideGeofence, setIsInsideGeofence] = useState<boolean | null>(null);
-  const [simulateInsideGps, setSimulateInsideGps] = useState(false);
   const [cameraActive, setCameraActive] = useState(false);
   const [capturedSelfieUrl, setCapturedSelfieUrl] = useState<string | null>(null);
   const [punchingLoading, setPunchingLoading] = useState(false);
@@ -224,15 +224,6 @@ export const TeacherDashboard: React.FC = () => {
   const handleVerifyGps = async () => {
     setGpsError(null);
     try {
-      if (simulateInsideGps) {
-        const simulated = { latitude: data.settings.latitude, longitude: data.settings.longitude };
-        setGpsCoords(simulated);
-        setGpsAccuracy(25);
-        setGpsDistance(0);
-        setIsInsideGeofence(true);
-        return;
-      }
-
       const coords = await getCurrentCoordinates();
       setGpsCoords({ latitude: coords.latitude, longitude: coords.longitude });
       const buffer = Math.min(50, Math.round(coords.accuracy || 25));
@@ -254,7 +245,11 @@ export const TeacherDashboard: React.FC = () => {
         setGpsError(`आप विद्यालय परिसर से ${distance}m दूर हैं। नियमानुसार उपस्थिति ${data.settings.geofence_radius_m}m (+${buffer}m इंडोर बफर) के भीतर ही मान्य है।`);
       }
     } catch (err: any) {
-      setGpsError('GPS स्थान प्राप्त नहीं हो सका। कृपया अपने ब्राउज़र में लोकेशन अनुमति सक्षम करें।');
+      if (err && err.code === 1) {
+        setGpsError('लोकेशन अनुमति अस्वीकृत (PERMISSION_DENIED): कृपया ब्राउज़र के एड्रेस बार में 🔒 आइकन पर क्लिक करके Location को "Allow" करें और "Verify GPS" दबाएं।');
+      } else {
+        setGpsError('GPS स्थान प्राप्त नहीं हो सका। कृपया मोबाइल/ब्राउज़र में GPS चालू करके पुनः प्रयास करें।');
+      }
     }
   };
 
@@ -477,8 +472,9 @@ export const TeacherDashboard: React.FC = () => {
     alert('छात्र के लिए टिप्पणी (Teacher Remark) सफलतापूर्वक सबमिट कर दी गई!');
   };
 
-  // Salary calculations for current teacher
-  const salaryData = teacherProfile ? calculateTeacherSalary(teacherProfile, data.teacherAttendance) : null;
+  // Salary calculations strictly for current teacher
+  const myAttendanceOnly = data.teacherAttendance.filter(a => a.teacher_id === currentUser?.id);
+  const salaryData = teacherProfile ? calculateTeacherSalary(teacherProfile, myAttendanceOnly) : null;
   const currentClassStudents = data.users.filter(
     u => u.role === 'STUDENT' && data.studentsProfile[u.id]?.class_id === selectedClassId
   );
@@ -643,26 +639,6 @@ export const TeacherDashboard: React.FC = () => {
                       <span>Step 1: Check Current GPS Location</span>
                     </span>
                     <div className="flex items-center gap-2">
-                      <label className="flex items-center gap-1.5 text-[11px] text-slate-500 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={simulateInsideGps}
-                          onChange={e => {
-                            setSimulateInsideGps(e.target.checked);
-                            if (e.target.checked) {
-                              setGpsCoords({ latitude: data.settings.latitude, longitude: data.settings.longitude });
-                              setGpsDistance(0);
-                              setIsInsideGeofence(true);
-                              setGpsError(null);
-                            } else {
-                              setIsInsideGeofence(null);
-                              setGpsDistance(null);
-                            }
-                          }}
-                          className="rounded text-emerald-600"
-                        />
-                        <span>Campus Simulation</span>
-                      </label>
                       <button
                         onClick={handleVerifyGps}
                         className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold flex items-center gap-1 shadow-sm"

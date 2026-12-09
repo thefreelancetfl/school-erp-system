@@ -127,40 +127,42 @@ export const LoginPage: React.FC<LoginPageProps> = ({ settings, onBackToPublic }
             </button>
           </form>
 
-          {/* Quick 1-Tap Demo Switcher (macOS User Grid) */}
-          <div className="pt-3 border-t border-white/10 space-y-2.5">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block text-center">
-              1-Tap Demo Access
-            </span>
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('admin', 'admin123')}
-                className="p-2.5 rounded-2xl bg-white/5 hover:bg-white/15 border border-white/10 text-center transition-all min-h-[44px]"
-              >
-                <div className="text-blue-400 font-bold text-xs">Admin</div>
-                <div className="text-[10px] text-slate-400">admin</div>
-              </button>
+          {/* Quick 1-Tap Demo Switcher (Dev Mode Only) */}
+          {import.meta.env.DEV && (
+            <div className="pt-3 border-t border-white/10 space-y-2.5">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block text-center">
+                1-Tap Demo Access (Dev)
+              </span>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleQuickLogin('admin', 'admin123')}
+                  className="p-2.5 rounded-2xl bg-white/5 hover:bg-white/15 border border-white/10 text-center transition-all min-h-[44px]"
+                >
+                  <div className="text-blue-400 font-bold text-xs">Admin</div>
+                  <div className="text-[10px] text-slate-400">admin</div>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('teacher1', 'teacher123')}
-                className="p-2.5 rounded-2xl bg-white/5 hover:bg-white/15 border border-white/10 text-center transition-all min-h-[44px]"
-              >
-                <div className="text-emerald-400 font-bold text-xs">Teacher</div>
-                <div className="text-[10px] text-slate-400">teacher1</div>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => handleQuickLogin('teacher1', 'teacher123')}
+                  className="p-2.5 rounded-2xl bg-white/5 hover:bg-white/15 border border-white/10 text-center transition-all min-h-[44px]"
+                >
+                  <div className="text-emerald-400 font-bold text-xs">Teacher</div>
+                  <div className="text-[10px] text-slate-400">teacher1</div>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('student1', 'student123')}
-                className="p-2.5 rounded-2xl bg-white/5 hover:bg-white/15 border border-white/10 text-center transition-all min-h-[44px]"
-              >
-                <div className="text-amber-400 font-bold text-xs">Student</div>
-                <div className="text-[10px] text-slate-400">student1</div>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => handleQuickLogin('student1', 'student123')}
+                  className="p-2.5 rounded-2xl bg-white/5 hover:bg-white/15 border border-white/10 text-center transition-all min-h-[44px]"
+                >
+                  <div className="text-amber-400 font-bold text-xs">Student</div>
+                  <div className="text-[10px] text-slate-400">student1</div>
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

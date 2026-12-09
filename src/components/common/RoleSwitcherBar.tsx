@@ -56,35 +56,37 @@ export const RoleSwitcherBar: React.FC<RoleSwitcherBarProps> = ({ onBackToWebsit
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <LanguageSwitcher />
 
-          <div className="flex items-center">
-            <select
-              value={currentUser?.id || ''}
-              onChange={e => switchUser(e.target.value)}
-              className="bg-slate-900 text-white text-xs rounded-xl px-2.5 py-1.5 border border-white/15 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer max-w-[130px] sm:max-w-[200px] truncate"
-              title="Switch Demo Role"
-            >
-              <optgroup label="Super Admin">
-                {availableUsers.filter(u => u.role === 'ADMIN').map(u => (
-                  <option key={u.id} value={u.id}>{u.full_name} ({u.username})</option>
-                ))}
-              </optgroup>
-              <optgroup label="Accountant / Fee Incharge">
-                {availableUsers.filter(u => u.role === 'ACCOUNTANT').map(u => (
-                  <option key={u.id} value={u.id}>{u.full_name} ({u.username})</option>
-                ))}
-              </optgroup>
-              <optgroup label="Teachers">
-                {availableUsers.filter(u => u.role === 'TEACHER').map(u => (
-                  <option key={u.id} value={u.id}>{u.full_name} ({u.username})</option>
-                ))}
-              </optgroup>
-              <optgroup label="Students / Parents">
-                {availableUsers.filter(u => u.role === 'STUDENT').map(u => (
-                  <option key={u.id} value={u.id}>{u.full_name} ({u.username})</option>
-                ))}
-              </optgroup>
-            </select>
-          </div>
+          {import.meta.env.DEV && (
+            <div className="flex items-center">
+              <select
+                value={currentUser?.id || ''}
+                onChange={e => switchUser(e.target.value)}
+                className="bg-slate-900 text-white text-xs rounded-xl px-2.5 py-1.5 border border-white/15 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer max-w-[130px] sm:max-w-[200px] truncate"
+                title="Switch Demo Role (Dev Only)"
+              >
+                <optgroup label="Super Admin">
+                  {availableUsers.filter(u => u.role === 'ADMIN').map(u => (
+                    <option key={u.id} value={u.id}>{u.full_name} ({u.username})</option>
+                  ))}
+                </optgroup>
+                <optgroup label="Accountant / Fee Incharge">
+                  {availableUsers.filter(u => u.role === 'ACCOUNTANT').map(u => (
+                    <option key={u.id} value={u.id}>{u.full_name} ({u.username})</option>
+                  ))}
+                </optgroup>
+                <optgroup label="Teachers">
+                  {availableUsers.filter(u => u.role === 'TEACHER').map(u => (
+                    <option key={u.id} value={u.id}>{u.full_name} ({u.username})</option>
+                  ))}
+                </optgroup>
+                <optgroup label="Students / Parents">
+                  {availableUsers.filter(u => u.role === 'STUDENT').map(u => (
+                    <option key={u.id} value={u.id}>{u.full_name} ({u.username})</option>
+                  ))}
+                </optgroup>
+              </select>
+            </div>
+          )}
 
           <button
             onClick={onBackToWebsite}
@@ -96,14 +98,16 @@ export const RoleSwitcherBar: React.FC<RoleSwitcherBarProps> = ({ onBackToWebsit
             <span className="sm:hidden">Site</span>
           </button>
 
-          <button
-            onClick={handleReset}
-            className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 bg-white/5 hover:bg-white/15 text-slate-300 hover:text-white rounded-xl transition-all text-xs font-semibold border border-white/10 min-h-[32px]"
-            title="Reset Database to Seed State"
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
-            <span>Reset</span>
-          </button>
+          {import.meta.env.DEV && (
+            <button
+              onClick={handleReset}
+              className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 bg-white/5 hover:bg-white/15 text-slate-300 hover:text-white rounded-xl transition-all text-xs font-semibold border border-white/10 min-h-[32px]"
+              title="Reset Database to Seed State"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+              <span>Reset</span>
+            </button>
+          )}
 
           <button
             onClick={logout}

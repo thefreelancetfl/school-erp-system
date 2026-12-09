@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
     username TEXT UNIQUE NOT NULL,
     password_hash TEXT NOT NULL,
-    role TEXT CHECK(role IN ('ADMIN', 'TEACHER', 'STUDENT')) NOT NULL,
+    role TEXT CHECK(role IN ('ADMIN', 'ACCOUNTANT', 'TEACHER', 'STUDENT')) NOT NULL,
     full_name TEXT NOT NULL,
     phone TEXT,
     email TEXT,

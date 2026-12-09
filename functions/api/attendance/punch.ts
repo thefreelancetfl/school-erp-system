@@ -1,3 +1,5 @@
+import { getAuthUser, AuthEnv } from '../_auth';
+
 interface KVNamespace {
   get: (key: string) => Promise<string | null>;
   put: (key: string, value: string, opts?: { expirationTtl?: number }) => Promise<void>;
@@ -12,9 +14,22 @@ interface D1Prepared {
   };
 }
 
-interface Env {
+interface Env extends AuthEnv {
   DB: { prepare: (q: string) => D1Prepared };
   SCHOOL_ERP_KV?: KVNamespace;
+}
+
+function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371000;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
 const JSON_HEADERS = {
@@ -65,6 +80,14 @@ function parseShiftMinutes(shiftStart?: string): number {
 
 export const onRequestPost = async (context: { request: Request; env: Env }): Promise<Response> => {
   try {
+    const authUser = await getAuthUser(context.request, context.env);
+    if (!authUser) {
+      return new Response(JSON.stringify({ ok: false, error: 'Unauthorized: Login required' }), {
+        status: 401,
+        headers: JSON_HEADERS,
+      });
+    }
+
     const body = (await context.request.json()) as {
       teacher_id: string;
       type: 'IN' | 'OUT';
@@ -75,12 +98,48 @@ export const onRequestPost = async (context: { request: Request; env: Env }): Pr
       shift_start_time?: string;
     };
 
-    if (!body.teacher_id || !body.type || !body.selfie_base64) {
+    if (authUser.id !== body.teacher_id && authUser.role !== 'ADMIN') {
+      return new Response(JSON.stringify({ ok: false, error: 'Forbidden: Cannot punch for another user' }), {
+        status: 403,
+        headers: JSON_HEADERS,
+      });
+    }
+
+    if (!body.teacher_id || !body.type || !body.selfie_base64 || typeof body.lat !== 'number' || typeof body.lng !== 'number') {
       return new Response(JSON.stringify({ ok: false, error: 'Missing required punch fields' }), {
         status: 400,
         headers: JSON_HEADERS,
       });
     }
+
+    // Server-side GPS Geofence re-verification against school settings in D1
+    const settingsRow = await context.env.DB
+      .prepare('SELECT value FROM erp_store WHERE key = ?')
+      .bind('main')
+      .first<{ value: string }>();
+
+    let serverDistance = Math.round(body.distance_m || 0);
+    if (settingsRow) {
+      const storeParsed = JSON.parse(settingsRow.value) as {
+        settings?: { latitude?: number; longitude?: number; geofence_radius_m?: number };
+      };
+      const sLat = storeParsed.settings?.latitude;
+      const sLng = storeParsed.settings?.longitude;
+      const sRad = storeParsed.settings?.geofence_radius_m || 100;
+      if (typeof sLat === 'number' && typeof sLng === 'number') {
+        serverDistance = haversineMeters(body.lat, body.lng, sLat, sLng);
+        if (serverDistance > sRad + 50) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: `GPS Geofence Blocked (Server): आप स्कूल परिसर से ${serverDistance}m दूर हैं (अधिकतम अनुमति: ${sRad + 50}m)।`,
+            }),
+            { status: 403, headers: JSON_HEADERS }
+          );
+        }
+      }
+    }
+    body.distance_m = serverDistance;
 
     const { istDate, istTime, currentMinutes } = getISTDateAndTime();
 

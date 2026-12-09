@@ -15,4 +15,3 @@ id = "f3317525c0ec47029e686265651614fd"
 
 [vars]
 ENVIRONMENT = "production"
-JWT_SECRET = "super-secret-jwt-key-for-school-erp-2026"

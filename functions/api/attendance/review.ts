@@ -1,4 +1,6 @@
-interface Env {
+import { getAuthUser, AuthEnv } from '../_auth';
+
+interface Env extends AuthEnv {
   DB: {
     prepare: (q: string) => {
       bind: (...v: unknown[]) => {
@@ -11,6 +13,19 @@ interface Env {
 
 export const onRequestPost = async (context: { request: Request; env: Env }): Promise<Response> => {
   try {
+    const authUser = await getAuthUser(context.request, context.env);
+    if (!authUser) {
+      return new Response(JSON.stringify({ ok: false, error: 'Unauthorized' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (authUser.role !== 'ADMIN') {
+      return new Response(JSON.stringify({ ok: false, error: 'Forbidden: Admin only' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
     const body = (await context.request.json()) as {
       attendance_id: string;
       approval_status: 'approved' | 'rejected';

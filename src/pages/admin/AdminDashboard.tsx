@@ -44,6 +44,7 @@ import { sendFeeReminder, sendReceiptWhatsApp, openWhatsApp, sendAbsentAlert } f
 import { calculateTeacherSalary } from '../../utils/salary';
 import { StudentIDCard } from '../../components/common/StudentIDCard';
 import { useAuth } from '../../context/AuthContext';
+import { getISTDate } from '../../utils/istDate';
 
 export const AdminDashboard: React.FC = () => {
   const { currentUser } = useAuth();
@@ -81,9 +82,9 @@ export const AdminDashboard: React.FC = () => {
   const [concessionReasonInput, setConcessionReasonInput] = useState<string>('Sibling Discount');
 
   // Attendance & Substitution state
-  const [absenteeDate, setAbsenteeDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [absenteeDate, setAbsenteeDate] = useState<string>(getISTDate());
   const [subForm, setSubForm] = useState({
-    date: new Date().toISOString().split('T')[0],
+    date: getISTDate(),
     absent_teacher_id: 'usr_t2',
     substitute_teacher_id: 'usr_t1',
     class_id: 'cls_10a',
@@ -2198,7 +2199,8 @@ export const AdminDashboard: React.FC = () => {
                 {teachers.map(t => {
                   const prof = data.teachersProfile[t.id];
                   if (!prof) return null;
-                  const salary = calculateTeacherSalary(prof, data.teacherAttendance);
+                  const teacherOnlyAtt = data.teacherAttendance.filter(a => a.teacher_id === t.id);
+                  const salary = calculateTeacherSalary(prof, teacherOnlyAtt);
 
                   return (
                     <div key={t.id} className="p-5 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-4 text-xs">

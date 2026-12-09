@@ -24,8 +24,11 @@ import {
   TeacherLeave,
   SubstitutionLog
 } from '../types';
+import { getISTDate } from '../utils/istDate';
 
 const API_ENDPOINT = '/api/state';
+const PUBLIC_ENDPOINT = '/api/public';
+const seedPass = (p: string) => (import.meta.env.DEV ? p : '***');
 
 export interface DatabaseState {
   settings: SchoolSettings;
@@ -90,7 +93,7 @@ export const initialSeed: DatabaseState = {
     {
       id: 'usr_admin',
       username: 'admin',
-      password_hash: 'admin123',
+      password_hash: seedPass('admin123'),
       role: 'ADMIN',
       full_name: 'Dr. R. K. Sharma (Principal)',
       phone: '+91 9876543210',
@@ -101,7 +104,7 @@ export const initialSeed: DatabaseState = {
     {
       id: 'usr_accountant',
       username: 'accountant1',
-      password_hash: 'accountant123',
+      password_hash: seedPass('accountant123'),
       role: 'ACCOUNTANT',
       full_name: 'Shri Ramesh Verma (Senior Accountant)',
       phone: '+91 9870001122',
@@ -112,7 +115,7 @@ export const initialSeed: DatabaseState = {
     {
       id: 'usr_t1',
       username: 'teacher1',
-      password_hash: 'teacher123',
+      password_hash: seedPass('teacher123'),
       role: 'TEACHER',
       full_name: 'Mrs. Sunita Verma',
       phone: '+91 9811223344',
@@ -123,7 +126,7 @@ export const initialSeed: DatabaseState = {
     {
       id: 'usr_t2',
       username: 'teacher2',
-      password_hash: 'teacher123',
+      password_hash: seedPass('teacher123'),
       role: 'TEACHER',
       full_name: 'Mr. Rajesh Kumar',
       phone: '+91 9822334455',
@@ -134,7 +137,7 @@ export const initialSeed: DatabaseState = {
     {
       id: 'usr_s1',
       username: 'student1',
-      password_hash: 'student123',
+      password_hash: seedPass('student123'),
       role: 'STUDENT',
       full_name: 'Aarav Sharma',
       phone: '+91 9871112233',
@@ -145,7 +148,7 @@ export const initialSeed: DatabaseState = {
     {
       id: 'usr_s2',
       username: 'student2',
-      password_hash: 'student123',
+      password_hash: seedPass('student123'),
       role: 'STUDENT',
       full_name: 'Priya Patel',
       phone: '+91 9872223344',
@@ -156,7 +159,7 @@ export const initialSeed: DatabaseState = {
     {
       id: 'usr_s3',
       username: 'student3',
-      password_hash: 'student123',
+      password_hash: seedPass('student123'),
       role: 'STUDENT',
       full_name: 'Rohan Gupta',
       phone: '+91 9873334455',
@@ -167,7 +170,7 @@ export const initialSeed: DatabaseState = {
     {
       id: 'usr_s4',
       username: 'student4',
-      password_hash: 'student123',
+      password_hash: seedPass('student123'),
       role: 'STUDENT',
       full_name: 'Ananya Singh',
       phone: '+91 9874445566',
@@ -178,7 +181,7 @@ export const initialSeed: DatabaseState = {
     {
       id: 'usr_s5',
       username: 'student5',
-      password_hash: 'student123',
+      password_hash: seedPass('student123'),
       role: 'STUDENT',
       full_name: 'Aditya Verma',
       phone: '+91 9875556677',
@@ -302,7 +305,7 @@ export const initialSeed: DatabaseState = {
     {
       id: 'ta_t1_today',
       teacher_id: 'usr_t1',
-      date: new Date().toISOString().split('T')[0],
+      date: getISTDate(),
       punch_in_time: '08:25 AM',
       punch_in_lat: 28.613940,
       punch_in_lng: 77.209020,
@@ -321,7 +324,7 @@ export const initialSeed: DatabaseState = {
       student_id: 'usr_s1',
       class_id: 'cls_10a',
       session_id: 'session_2026_2027',
-      date: new Date().toISOString().split('T')[0],
+      date: getISTDate(),
       status: 'PRESENT',
       marked_by: 'usr_t1'
     },
@@ -330,7 +333,7 @@ export const initialSeed: DatabaseState = {
       student_id: 'usr_s2',
       class_id: 'cls_10a',
       session_id: 'session_2026_2027',
-      date: new Date().toISOString().split('T')[0],
+      date: getISTDate(),
       status: 'ABSENT',
       marked_by: 'usr_t1'
     },
@@ -339,7 +342,7 @@ export const initialSeed: DatabaseState = {
       student_id: 'usr_s3',
       class_id: 'cls_10a',
       session_id: 'session_2026_2027',
-      date: new Date().toISOString().split('T')[0],
+      date: getISTDate(),
       status: 'PRESENT',
       marked_by: 'usr_t1'
     }
@@ -747,7 +750,7 @@ export const initialSeed: DatabaseState = {
     {
       id: 'tlv_001',
       teacher_id: 'usr_t2',
-      date: new Date().toISOString().split('T')[0],
+      date: getISTDate(),
       leave_type: 'CASUAL',
       reason: 'Family medical appointment',
       status: 'APPROVED',
@@ -757,7 +760,7 @@ export const initialSeed: DatabaseState = {
   substitutionLogs: [
     {
       id: 'sub_001',
-      date: new Date().toISOString().split('T')[0],
+      date: getISTDate(),
       absent_teacher_id: 'usr_t2',
       substitute_teacher_id: 'usr_t1',
       class_id: 'cls_10a',
@@ -776,6 +779,7 @@ class DBService {
   private lastUpdatedAt: string | null = null;
   private lastSyncCheckAt = 0;
   private isSaving = false;
+  private isAuthenticated = false;
 
   constructor() {
     this.data = JSON.parse(JSON.stringify(initialSeed));
@@ -786,6 +790,14 @@ class DBService {
           void this.syncFromCloud();
         }
       });
+    }
+  }
+
+  public setAuthenticated(auth: boolean): void {
+    this.isAuthenticated = auth;
+    if (auth) {
+      this.lastUpdatedAt = null;
+      void this.syncFromCloud(true);
     }
   }
 
@@ -826,22 +838,32 @@ class DBService {
     return merged;
   }
 
-  public async syncFromCloud(): Promise<void> {
+  public async syncFromCloud(force = false): Promise<void> {
     if (this.isSaving || typeof fetch === 'undefined') return;
     this.lastSyncCheckAt = Date.now();
     try {
-      const res = await fetch(API_ENDPOINT, { cache: 'no-store' });
+      const endpoint = this.isAuthenticated ? API_ENDPOINT : PUBLIC_ENDPOINT;
+      const res = await fetch(endpoint, { cache: 'no-store' });
       if (!res.ok) return;
       const payload = (await res.json()) as { data?: Partial<DatabaseState> | null; updated_at?: string | null };
 
-      if (payload.data === null) {
-        // Seed remote Cloudflare D1 on first ever boot
+      if (payload.data === null && this.isAuthenticated) {
         await this.pushToCloud();
         return;
       }
 
-      if (payload.data && payload.updated_at !== this.lastUpdatedAt) {
-        this.data = this.normalizeState(payload.data);
+      if (payload.data && (force || payload.updated_at !== this.lastUpdatedAt)) {
+        if (this.isAuthenticated) {
+          this.data = this.normalizeState(payload.data);
+        } else {
+          // Public website: merge only public settings, gallery, and notices
+          this.data = {
+            ...this.data,
+            settings: payload.data.settings ? { ...this.data.settings, ...payload.data.settings } : this.data.settings,
+            instagramPosts: payload.data.instagramPosts || this.data.instagramPosts,
+            homeworkNotices: payload.data.homeworkNotices || this.data.homeworkNotices,
+          };
+        }
         this.lastUpdatedAt = payload.updated_at ?? null;
         this.notify();
       }
